@@ -1,0 +1,98 @@
+const { z } = require("zod");
+
+const optionalNonEmptyString = z
+    .string()
+    .trim()
+    .transform((val) => (val === "" ? undefined : val))
+    .optional();
+
+const envSchema = z.object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+    CLIENT_URL: z.string().trim().url().default("http://localhost:5173"),
+    MONGODB_URI: z
+        .string()
+        .trim()
+        .min(1, "MONGODB_URI is required")
+        .refine(
+            (val) => val.startsWith("mongodb://") || val.startsWith("mongodb+srv://"),
+            "MONGODB_URI must start with mongodb:// or mongodb+srv://"
+        ),
+    JWT_SECRET: z.string().trim().min(1, "JWT_SECRET is required"),
+    JWT_ACCESS_EXPIRES_IN: z.string().trim().default("15m"),
+    JWT_REFRESH_SECRET: optionalNonEmptyString,
+    JWT_REFRESH_EXPIRES_IN: z.string().trim().default("7d"),
+    ML_SERVICE_URL: optionalNonEmptyString.refine(
+        (val) => !val || /^https?:\/\//.test(val),
+        "ML_SERVICE_URL must be a valid http(s) URL"
+    ),
+    ML_SERVICE_API_KEY: optionalNonEmptyString,
+    LLM_PROVIDER: optionalNonEmptyString,
+    LLM_API_KEY: optionalNonEmptyString,
+    LLM_MODEL: optionalNonEmptyString,
+    LLM_BASE_URL: optionalNonEmptyString.refine(
+        (val) => !val || /^https?:\/\//.test(val),
+        "LLM_BASE_URL must be a valid http(s) URL"
+    ),
+    STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
+    UPLOAD_DIR: z.string().trim().default("uploads"),
+    MAX_UPLOAD_MB: z.coerce.number().positive().max(25).default(5),
+    RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+    RATE_LIMIT_MAX: z.coerce.number().int().positive().default(200),
+    LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info")
+}).superRefine((data, ctx) => {
+    if (data.NODE_ENV === "production") {
+        if (data.JWT_SECRET.length < 32) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["JWT_SECRET"],
+                message: "JWT_SECRET must be at least 32 characters in production"
+            });
+        }
+        if (data.JWT_REFRESH_SECRET && data.JWT_REFRESH_SECRET.length < 32) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["JWT_REFRESH_SECRET"],
+                message: "JWT_REFRESH_SECRET must be at least 32 characters in production"
+            });
+        }
+    }
+});
+
+let cachedEnv = null;
+
+/**
+ * Validates environment variables strictly using Zod 4.
+ * Throws a readable Error listing all invalid/missing keys (without logging secret values).
+ */
+function validateEnv(source = process.env) {
+    const parsed = envSchema.safeParse(source);
+
+    if (!parsed.success) {
+        const formatted = z.flattenError(parsed.error);
+        const issues = Object.entries(formatted.fieldErrors)
+            .map(([key, messages]) => `  - ${key}: ${(messages || []).join(", ")}`)
+            .join("\n");
+
+        throw new Error(`Invalid environment configuration:\n${issues}`);
+    }
+
+    return parsed.data;
+}
+
+function getEnv() {
+    if (!cachedEnv) {
+        cachedEnv = validateEnv(process.env);
+    }
+    return cachedEnv;
+}
+
+function resetEnvCache() {
+    cachedEnv = null;
+}
+
+module.exports = {
+    validateEnv,
+    getEnv,
+    resetEnvCache
+};
