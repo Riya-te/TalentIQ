@@ -1,122 +1,137 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
+import { ProtectedRoute } from './components/guards/ProtectedRoute';
+import { RoleRoute } from './components/guards/RoleRoute';
+import { PublicLayout } from './components/layout/PublicLayout';
+import { DashboardLayout } from './components/layout/DashboardLayout';
 
-function App() {
-  const [count, setCount] = useState(0)
+import { LandingPage } from './pages/public/LandingPage';
+import { AboutPage } from './pages/public/AboutPage';
+import { BrowseJobsPage } from './pages/public/BrowseJobsPage';
+import { JobDetailsPage } from './pages/public/JobDetailsPage';
+import { LoginPage } from './pages/public/LoginPage';
+import { RegisterCandidatePage } from './pages/public/RegisterCandidatePage';
+import { RegisterRecruiterPage } from './pages/public/RegisterRecruiterPage';
+import { AcceptInvitationPage } from './pages/public/AcceptInvitationPage';
+import { UnauthorizedPage } from './pages/public/UnauthorizedPage';
+import { NotFoundPage } from './pages/public/NotFoundPage';
 
+import { CandidateDashboard } from './pages/candidate/CandidateDashboard';
+import { CandidateProfilePage } from './pages/candidate/CandidateProfilePage';
+import { CandidateResumePage } from './pages/candidate/CandidateResumePage';
+import { ResumeIntelligencePage } from './pages/candidate/ResumeIntelligencePage';
+import { CandidateApplicationsPage } from './pages/candidate/CandidateApplicationsPage';
+import { CandidateApplicationDetailPage } from './pages/candidate/CandidateApplicationDetailPage';
+
+import { RecruiterDashboard } from './pages/recruiter/RecruiterDashboard';
+import { RecruiterJobsPage } from './pages/recruiter/RecruiterJobsPage';
+import { RecruiterJobFormPage } from './pages/recruiter/RecruiterJobFormPage';
+import { RecruiterJobDetailPage } from './pages/recruiter/RecruiterJobDetailPage';
+import { RecruiterJobApplicationsPage } from './pages/recruiter/RecruiterJobApplicationsPage';
+import { RecruiterApplicationDetailPage } from './pages/recruiter/RecruiterApplicationDetailPage';
+import { RecruiterCandidateProfilePage } from './pages/recruiter/RecruiterCandidateProfilePage';
+import { RecruiterOrganizationPage } from './pages/recruiter/RecruiterOrganizationPage';
+
+import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { AdminOrganizationPage } from './pages/admin/AdminOrganizationPage';
+import { AdminMembersPage } from './pages/admin/AdminMembersPage';
+import { AdminInvitationsPage } from './pages/admin/AdminInvitationsPage';
+
+import { SettingsPage } from './pages/shared/SettingsPage';
+
+export default function App() {
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            {/* Public website */}
+            <Route element={<PublicLayout />}>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/about" element={<AboutPage />} />
+              <Route path="/jobs" element={<BrowseJobsPage />} />
+              <Route path="/jobs/:jobId" element={<JobDetailsPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register/candidate" element={<RegisterCandidatePage />} />
+              <Route path="/register/recruiter" element={<RegisterRecruiterPage />} />
+              <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+              <Route path="/unauthorized" element={<UnauthorizedPage />} />
+            </Route>
 
-      <div className="ticks"></div>
+            {/* Candidate Portal */}
+            <Route
+              path="/candidate"
+              element={
+                <ProtectedRoute>
+                  <RoleRoute allowedRoles={['candidate']}>
+                    <DashboardLayout />
+                  </RoleRoute>
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="/candidate/dashboard" replace />} />
+              <Route path="dashboard" element={<CandidateDashboard />} />
+              <Route path="profile" element={<CandidateProfilePage />} />
+              <Route path="resume" element={<CandidateResumePage />} />
+              <Route path="intelligence" element={<ResumeIntelligencePage />} />
+              <Route path="jobs" element={<BrowseJobsPage insideDashboard />} />
+              <Route path="applications" element={<CandidateApplicationsPage />} />
+              <Route path="applications/:applicationId" element={<CandidateApplicationDetailPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+            {/* Recruiter Workspace (admins also have org-scoped job & applicant permissions) */}
+            <Route
+              path="/recruiter"
+              element={
+                <ProtectedRoute>
+                  <RoleRoute allowedRoles={['recruiter', 'admin']}>
+                    <DashboardLayout />
+                  </RoleRoute>
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="/recruiter/dashboard" replace />} />
+              <Route path="dashboard" element={<RecruiterDashboard />} />
+              <Route path="jobs" element={<RecruiterJobsPage />} />
+              <Route path="jobs/create" element={<RecruiterJobFormPage mode="create" />} />
+              <Route path="jobs/:jobId" element={<RecruiterJobDetailPage />} />
+              <Route path="jobs/:jobId/edit" element={<RecruiterJobFormPage mode="edit" />} />
+              <Route path="jobs/:jobId/applications" element={<RecruiterJobApplicationsPage />} />
+              <Route path="candidates/:candidateId" element={<RecruiterCandidateProfilePage />} />
+              <Route path="applications/:applicationId" element={<RecruiterApplicationDetailPage />} />
+              <Route path="organization" element={<RecruiterOrganizationPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+            {/* Organization Admin Console */}
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute>
+                  <RoleRoute allowedRoles={['admin']}>
+                    <DashboardLayout />
+                  </RoleRoute>
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="/admin/dashboard" replace />} />
+              <Route path="dashboard" element={<AdminDashboard />} />
+              <Route path="organization" element={<AdminOrganizationPage />} />
+              <Route path="members" element={<AdminMembersPage />} />
+              <Route path="invitations" element={<AdminInvitationsPage />} />
+              <Route path="jobs" element={<RecruiterJobsPage heading="Organization Jobs" />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
+
+            {/* Catch-all 404 route (must remain last, after all protected route branches) */}
+            <Route element={<PublicLayout />}>
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ToastProvider>
+  );
 }
-
-export default App

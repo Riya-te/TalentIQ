@@ -2,6 +2,11 @@ const express = require("express");
 const { sendSuccess } = require("../utils/apiResponse");
 const authRoutes = require("./auth.routes");
 const organizationRoutes = require("./organization.routes");
+const jobRoutes = require("./job.routes");
+const candidateRoutes = require("./candidate.routes");
+const resumeRoutes = require("./resume.routes");
+const applicationRoutes = require("./application.routes");
+const intelligenceRoutes = require("./intelligence.routes");
 
 const router = express.Router();
 
@@ -17,8 +22,13 @@ router.get("/", (_req, res) => {
 
 router.use("/auth", authRoutes);
 router.use("/organization", organizationRoutes);
+router.use("/jobs", jobRoutes);
+router.use("/candidates", candidateRoutes);
+router.use("/resumes", resumeRoutes);
+router.use("/applications", applicationRoutes);
+router.use("/intelligence", intelligenceRoutes);
 
-// Additional feature routers (jobs, candidates, applications, interviews, analytics, assistant)
-// will be mounted here in Phases 3–8.
+// Additional feature routers (interviews, analytics, assistant)
+// will be mounted here in Phases 4–8.
 
 module.exports = router;

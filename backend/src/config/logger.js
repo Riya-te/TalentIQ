@@ -30,6 +30,8 @@ const REDACTED_KEYS = new Set([
     "internal_api_key",
     "internalapikey",
     "x-internal-api-key",
+    "youtube_api_key",
+    "youtubeapikey",
     "mongodb_uri",
     "mongodburi"
 ]);
