@@ -6,8 +6,14 @@ jest.mock("../src/config/db", () => {
     };
 });
 
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+const dotenv = require("dotenv");
 const request = require("supertest");
 const { getDBStatus } = require("../src/config/db");
+const { ENV_FILE_PATH } = require("../src/config/env");
+const mlClient = require("../src/services/mlClient.service");
 const app = require("../src/app");
 
 describe("Health and routing foundation", () => {
@@ -95,5 +101,47 @@ describe("Health and routing foundation", () => {
         expect(res.status).toBe(400);
         expect(res.body.success).toBe(false);
         expect(res.body.error.code).toBe("INVALID_JSON");
+    });
+
+    test("GET /api/health/ready reports mlService.configured consistently with mlClient", async () => {
+        const originalUrl = process.env.ML_SERVICE_URL;
+        getDBStatus.mockReturnValue({ ready: true, state: "connected" });
+
+        try {
+            process.env.ML_SERVICE_URL = "http://127.0.0.1:8000";
+            mlClient.resetCircuitBreaker();
+            const configuredRes = await request(app).get("/api/health/ready");
+            expect(configuredRes.status).toBe(200);
+            expect(configuredRes.body.data.dependencies.mlService.configured).toBe(true);
+            expect(configuredRes.body.data.dependencies.mlService.status).toBe("closed");
+
+            process.env.ML_SERVICE_URL = "   ";
+            const blankRes = await request(app).get("/api/health/ready");
+            expect(blankRes.body.data.dependencies.mlService.configured).toBe(false);
+            expect(blankRes.body.data.dependencies.mlService.status).toBe("not_configured");
+        } finally {
+            if (originalUrl === undefined) delete process.env.ML_SERVICE_URL;
+            else process.env.ML_SERVICE_URL = originalUrl;
+        }
+    });
+
+    test("ENV_FILE_PATH and server.js dotenv path both resolve to backend/.env regardless of process.cwd()", () => {
+        const originalCwd = process.cwd();
+        const expected = path.resolve(__dirname, "../.env");
+        const serverDir = path.resolve(__dirname, "../src");
+        const serverSrc = fs.readFileSync(path.join(serverDir, "server.js"), "utf8");
+        const pathMatch = serverSrc.match(/path\.resolve\(\s*__dirname\s*,\s*["']([^"']+)["']\s*\)/);
+
+        expect(pathMatch).not.toBeNull();
+        expect(path.resolve(serverDir, pathMatch[1])).toBe(expected);
+
+        try {
+            process.chdir(os.tmpdir());
+            expect(path.resolve(ENV_FILE_PATH)).toBe(expected);
+            const result = dotenv.config({ path: ENV_FILE_PATH, quiet: true, override: false });
+            expect(result.error).toBeUndefined();
+        } finally {
+            process.chdir(originalCwd);
+        }
     });
 });

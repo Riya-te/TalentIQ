@@ -1,12 +1,16 @@
 from typing import List, Optional
 from pydantic import BaseModel, Field
 
+# 10 MB binary file ~= 13.34M Base64 characters; cap strictly before decoding
+MAX_RESUME_BYTES = 10 * 1024 * 1024
+MAX_BASE64_CHARS = 14_000_000
+
 
 class ParseResumeRequest(BaseModel):
     filename: str = Field(default="resume.pdf", max_length=255)
     mime_type: str = Field(..., max_length=120)
-    content_base64: str = Field(..., min_length=4)
-    enable_ocr: bool = Field(default=True)
+    content_base64: str = Field(..., min_length=4, max_length=MAX_BASE64_CHARS)
+    enable_ocr: bool = Field(default=False)
 
 
 class ExperienceItem(BaseModel):
@@ -48,19 +52,32 @@ class ParseResumeResponse(BaseModel):
     ocr_available: Optional[bool] = None
 
 
+class SkillCoverage(BaseModel):
+    matched: int = 0
+    total: int = 0
+    percentage: int = 0
+
+
 class MatchRequest(BaseModel):
-    resume_text: str = Field(..., min_length=1)
-    job_text: str = Field(..., min_length=1)
-    required_skills: List[str] = Field(default_factory=list)
-    preferred_skills: List[str] = Field(default_factory=list)
+    resume_text: str = Field(default="", max_length=200_000)
+    job_text: str = Field(default="", max_length=100_000)
+    required_skills: List[str] = Field(default_factory=list, max_length=100)
+    preferred_skills: List[str] = Field(default_factory=list, max_length=100)
 
 
 class MatchResponse(BaseModel):
+    lexical_similarity: float
     tfidf_cosine_similarity: float
+    is_calibrated_percentage: bool = False
+    required_skill_coverage: SkillCoverage
+    preferred_skill_coverage: SkillCoverage
     matched_skills: List[str]
     missing_required_skills: List[str]
     missing_preferred_skills: List[str]
+    top_overlapping_terms: List[str] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
     explanation: str
     disclaimer: Optional[str] = (
-        "Resume-text similarity and keyword overlap only; unmentioned skills do not confirm lack of knowledge."
+        "Lexical TF-IDF cosine similarity is an uncalibrated 0-1 term-overlap score, "
+        "not a hiring probability. Unmentioned skills do not confirm lack of knowledge."
     )

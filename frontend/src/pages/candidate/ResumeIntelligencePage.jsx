@@ -419,13 +419,27 @@ export function ResumeIntelligencePage() {
                               : 'Partial Extract'}
                     </Badge>
                     <Badge tone="indigo">
-                      Engine:{' '}
+                      Parser:{' '}
                       {analysis.parserSource === 'ocr_parser'
                         ? 'OCR Parser'
                         : analysis.parserSource === 'ml_service'
                           ? 'FastAPI ML Service'
-                          : 'Node Parser'}
+                          : 'Node.js Fallback'}
                     </Badge>
+                    {analysis.analysisMode === 'role_comparison' && (
+                      <Badge
+                        tone={
+                          analysis.lexicalAnalysis?.matcherSource === 'ml_service_tfidf'
+                            ? 'green'
+                            : 'amber'
+                        }
+                      >
+                        Matcher:{' '}
+                        {analysis.lexicalAnalysis?.matcherSource === 'ml_service_tfidf'
+                          ? 'FastAPI ML Service'
+                          : 'Node.js Fallback'}
+                      </Badge>
+                    )}
                     <span className="text-[11px] text-slate-500 tabular-nums">
                       {extracted?.wordCount || 0} words · {(extracted?.skills || []).length} skills
                     </span>
@@ -622,6 +636,7 @@ export function ResumeIntelligencePage() {
       {/* Row 2: Skill Gap Analysis Overview & Cards */}
       <SkillGapSection
         analysis={analysis}
+        analyzing={analyzing}
         onFindTutorials={handleFindTutorials}
         onGenerateRoadmap={handleGenerateRoadmap}
         generatingRoadmap={generatingRoadmap}

@@ -4,14 +4,14 @@ const fsp = require("fs/promises");
 const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
-const { SKILL_TAXONOMY, canonicalizeSkill } = require("../data/targetRoles");
+const { SKILL_TAXONOMY } = require("../data/targetRoles");
+const mlClient = require("./mlClient.service");
 const AppError = require("../utils/AppError");
 const logger = require("../config/logger");
 
 const execFileAsync = promisify(execFile);
 
 const MAX_UNCOMPRESSED_BYTES = 10 * 1024 * 1024; // 10 MB zip/deflate safety cap
-const ML_SERVICE_TIMEOUT_MS = 12000;
 const OCR_MIN_WORDS_THRESHOLD = 15; // Below this, PDF is considered insufficient text / likely scanned
 const OCR_MAX_PAGES = 10;
 const OCR_TIMEOUT_MS = 30000;
@@ -838,67 +838,41 @@ function structureResumeText(rawText, initialWarnings = []) {
 /* -------------------------------------------------------------------------- */
 
 async function tryParseWithMlService(buffer, { mimeType, originalFilename, enableOcr = false }) {
-    const baseUrl = process.env.ML_SERVICE_URL;
-    if (!baseUrl) return null;
+    if (!mlClient.isConfigured()) return null;
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), ML_SERVICE_TIMEOUT_MS);
+    const result = await mlClient.parseResume({
+        buffer,
+        mimeType,
+        originalFilename,
+        enableOcr
+    });
 
-    try {
-        const url = `${baseUrl.replace(/\/+$/, "")}/internal/v1/resumes/parse`;
-        const response = await fetch(url, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                ...(process.env.ML_SERVICE_API_KEY
-                    ? { "X-Internal-API-Key": process.env.ML_SERVICE_API_KEY }
-                    : {})
-            },
-            body: JSON.stringify({
-                filename: originalFilename,
-                mime_type: mimeType,
-                content_base64: buffer.toString("base64"),
-                enable_ocr: enableOcr
-            }),
-            signal: controller.signal
-        });
-
-        if (!response.ok) {
-            return null;
-        }
-
-        const payload = await response.json();
-        if (!payload || !payload.extracted_data) {
-            return null;
-        }
-
-        const isOcr = payload.parser_source === "ocr_parser";
-        return {
-            parserSource: isOcr ? "ocr_parser" : "ml_service",
-            ocrAttempted: Boolean(payload.ocr_attempted),
-            ocrAvailable: payload.ocr_available ?? null,
-            extractedData: {
-                wordCount: payload.extracted_data.word_count || 0,
-                characterCount: payload.extracted_data.character_count || 0,
-                skills: Array.isArray(payload.extracted_data.skills)
-                    ? Array.from(new Set(payload.extracted_data.skills.map(canonicalizeSkill).filter(Boolean)))
-                    : [],
-                experience: payload.extracted_data.experience || [],
-                projects: payload.extracted_data.projects || [],
-                education: payload.extracted_data.education || [],
-                certifications: payload.extracted_data.certifications || [],
-                achievements: payload.extracted_data.achievements || []
-            },
-            warnings: Array.isArray(payload.warnings) ? payload.warnings : []
-        };
-    } catch (err) {
-        logger.debug("Internal ML service unavailable; falling back to Node parser", {
-            reason: err && err.name === "AbortError" ? "timeout" : "unreachable"
-        });
+    if (!result.ok || !result.data || !result.data.extracted_data) {
         return null;
-    } finally {
-        clearTimeout(timeout);
     }
+
+    const { canonicalizeSkill } = require("../data/targetRoles");
+    const payload = result.data;
+    const isOcr = payload.parser_source === "ocr_parser";
+
+    return {
+        parserSource: isOcr ? "ocr_parser" : "ml_service",
+        ocrAttempted: Boolean(payload.ocr_attempted),
+        ocrAvailable: payload.ocr_available ?? null,
+        extractedData: {
+            wordCount: payload.extracted_data.word_count || 0,
+            characterCount: payload.extracted_data.character_count || 0,
+            skills: Array.isArray(payload.extracted_data.skills)
+                ? Array.from(new Set(payload.extracted_data.skills.map(canonicalizeSkill).filter(Boolean)))
+                : [],
+            experience: payload.extracted_data.experience || [],
+            projects: payload.extracted_data.projects || [],
+            education: payload.extracted_data.education || [],
+            certifications: payload.extracted_data.certifications || [],
+            achievements: payload.extracted_data.achievements || []
+        },
+        warnings: Array.isArray(payload.warnings) ? payload.warnings : []
+    };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -915,26 +889,24 @@ async function parseResumeBuffer(
 
     const docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-    // 1. Optional internal FastAPI ML / OCR service
+    // 1. Optional internal FastAPI ML / OCR service (respects forceOcr cleanly)
     const mlResult = await tryParseWithMlService(buffer, {
         mimeType,
         originalFilename,
-        enableOcr: true
+        enableOcr: Boolean(forceOcr)
     });
-    if (mlResult && (mlResult.extractedData.wordCount > 0 || !forceOcr)) {
+    if (mlResult && mlResult.extractedData.wordCount > 0) {
         const status =
-            mlResult.extractedData.wordCount === 0
-                ? "ocr_required"
-                : mlResult.extractedData.wordCount < OCR_MIN_WORDS_THRESHOLD
-                    ? "partial"
-                    : "completed";
+            mlResult.extractedData.wordCount < OCR_MIN_WORDS_THRESHOLD
+                ? "partial"
+                : "completed";
         return {
             ...mlResult,
             processingStatus: status
         };
     }
 
-    // 2. Built-in pure Node.js PDF / DOCX extractor
+    // 2. Graceful fallback to built-in pure Node.js PDF / DOCX extractor
     let rawResult;
     if (mimeType === "application/pdf") {
         rawResult = extractTextFromPdfBuffer(buffer);

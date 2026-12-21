@@ -9,13 +9,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY ml-service/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
+COPY shared ./shared
+COPY ml-service/app ./app
 
 ENV APP_ENV=production
 ENV PORT=8000
+ENV SKILL_TAXONOMY_PATH=/app/shared/skill_taxonomy.json
 ENV MAX_OCR_PAGES=10
 ENV MAX_OCR_FILE_MB=5
 ENV OCR_TIMEOUT_SECONDS=30

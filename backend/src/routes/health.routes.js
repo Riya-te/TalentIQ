@@ -1,5 +1,6 @@
 const express = require("express");
 const { getDBStatus } = require("../config/db");
+const mlClient = require("../services/mlClient.service");
 const { sendSuccess } = require("../utils/apiResponse");
 
 const router = express.Router();
@@ -20,7 +21,8 @@ router.get("/", (_req, res) => {
 // Readiness check — verifies required dependencies (MongoDB Atlas) and reports ML/AI status
 router.get("/ready", (_req, res) => {
     const db = getDBStatus();
-    const mlConfigured = Boolean(process.env.ML_SERVICE_URL);
+    const mlConfigured = mlClient.isConfigured();
+    const mlCircuit = mlClient.getCircuitState();
     const aiConfigured = Boolean(process.env.LLM_API_KEY);
     const ready = db.ready;
 
@@ -33,7 +35,8 @@ router.get("/ready", (_req, res) => {
                 database: db,
                 mlService: {
                     configured: mlConfigured,
-                    status: mlConfigured ? "pending_integration" : "not_configured"
+                    status: mlConfigured ? mlCircuit.state : "not_configured",
+                    circuitBreaker: mlCircuit
                 },
                 aiAssistant: {
                     configured: aiConfigured,

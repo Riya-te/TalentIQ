@@ -26,10 +26,33 @@ SECTION_PATTERNS = [
 ]
 
 
+def _extract_table_lines(tables) -> List[str]:
+    lines: List[str] = []
+    for table in tables:
+        for row in table.rows:
+            seen_cells = set()
+            row_values: List[str] = []
+            for cell in row.cells:
+                # Merged Word cells share the same underlying _tc XML element
+                if cell._tc in seen_cells:
+                    continue
+                seen_cells.add(cell._tc)
+                cell_text = " ".join(p.text.strip() for p in cell.paragraphs if p.text and p.text.strip())
+                if cell_text:
+                    row_values.append(cell_text)
+                if cell.tables:
+                    lines.extend(_extract_table_lines(cell.tables))
+            if row_values:
+                lines.append(" | ".join(row_values))
+    return lines
+
+
 def extract_text_from_pdf(content: bytes) -> Tuple[str, List[str]]:
     warnings: List[str] = []
     try:
         reader = PdfReader(io.BytesIO(content))
+        if reader.is_encrypted:
+            return "", ["PDF is encrypted and cannot be parsed without a password."]
         pages_text: List[str] = []
         for page in reader.pages:
             pages_text.append(page.extract_text() or "")
@@ -43,10 +66,47 @@ def extract_text_from_pdf(content: bytes) -> Tuple[str, List[str]]:
 
 
 def extract_text_from_docx(content: bytes) -> Tuple[str, List[str]]:
+    """Extracts text from DOCX paragraphs, tables (including nested), headers, and footers."""
     warnings: List[str] = []
-    doc = Document(io.BytesIO(content))
-    paragraphs = [p.text.strip() for p in doc.paragraphs if p.text and p.text.strip()]
-    text = "\n".join(paragraphs).strip()
+    try:
+        doc = Document(io.BytesIO(content))
+    except Exception as exc:
+        raise ValueError("Invalid or corrupted DOCX file.") from exc
+
+    parts: List[str] = []
+
+    # Headers across all document sections
+    for section in doc.sections:
+        for header_part in (section.header, section.first_page_header, section.even_page_header):
+            if header_part is None:
+                continue
+            for p in header_part.paragraphs:
+                if p.text and p.text.strip():
+                    parts.append(p.text.strip())
+            if header_part.tables:
+                parts.extend(_extract_table_lines(header_part.tables))
+
+    # Body paragraphs
+    for p in doc.paragraphs:
+        if p.text and p.text.strip():
+            parts.append(p.text.strip())
+
+    # Body tables (skills grids, experience columns, etc.)
+    if doc.tables:
+        parts.extend(_extract_table_lines(doc.tables))
+
+    # Footers across all document sections
+    for section in doc.sections:
+        for footer_part in (section.footer, section.first_page_footer, section.even_page_footer):
+            if footer_part is None:
+                continue
+            for p in footer_part.paragraphs:
+                if p.text and p.text.strip():
+                    parts.append(p.text.strip())
+            if footer_part.tables:
+                parts.extend(_extract_table_lines(footer_part.tables))
+
+    text = "\n".join(parts).strip()
     if not text:
         warnings.append("DOCX contained no extractable text.")
     return text, warnings
@@ -55,7 +115,7 @@ def extract_text_from_docx(content: bytes) -> Tuple[str, List[str]]:
 def parse_resume_bytes(
     content: bytes,
     mime_type: str,
-    enable_ocr: bool = True,
+    enable_ocr: bool = False,
 ) -> Tuple[ExtractedResumeData, List[str], str, bool, Optional[bool]]:
     parser_source = "ml_service"
     ocr_attempted = False

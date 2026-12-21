@@ -1,4 +1,7 @@
+const path = require("path");
 const { z } = require("zod");
+
+const ENV_FILE_PATH = path.resolve(__dirname, "../../.env");
 
 const optionalNonEmptyString = z
     .string()
@@ -27,6 +30,8 @@ const envSchema = z.object({
         "ML_SERVICE_URL must be a valid http(s) URL"
     ),
     ML_SERVICE_API_KEY: optionalNonEmptyString,
+    ML_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(12000),
+    SKILL_TAXONOMY_PATH: optionalNonEmptyString,
     LLM_PROVIDER: optionalNonEmptyString,
     LLM_API_KEY: optionalNonEmptyString,
     LLM_MODEL: optionalNonEmptyString,
@@ -94,6 +99,7 @@ function resetEnvCache() {
 }
 
 module.exports = {
+    ENV_FILE_PATH,
     validateEnv,
     getEnv,
     resetEnvCache

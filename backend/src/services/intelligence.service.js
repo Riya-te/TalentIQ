@@ -7,6 +7,7 @@ const { TARGET_ROLES, getTargetRoleByKey, canonicalizeSkill } = require("../data
 const { getStorageProvider } = require("./storage.service");
 const { parseResumeBuffer } = require("./resumeParser.service");
 const { computeSkillGapAnalysis } = require("./skillGap.service");
+const mlClient = require("./mlClient.service");
 const { searchLearningVideos, buildSearchUrl } = require("./youtube.service");
 const AppError = require("../utils/AppError");
 const { parsePagination } = require("../utils/pagination");
@@ -195,6 +196,49 @@ async function analyzeSkillGap(actor, payload) {
         roleTitle: targetRole.title
     });
 
+    // Optional FastAPI lexical TF-IDF signal (falls back gracefully to rule-based matcher)
+    let lexicalAnalysis = {
+        lexicalSimilarity: null,
+        isCalibratedPercentage: false,
+        topOverlappingTerms: [],
+        matcherSource: "rule_based_fallback",
+        explanation: "Rule-based canonical skill coverage used (internal ML service not configured or unavailable)."
+    };
+
+    if (mlClient.isConfigured()) {
+        const resumeSummaryText = [
+            ...(parsed.extractedData.skills || []),
+            ...(parsed.extractedData.experience || []).map((e) => `${e.title || ""} ${(e.highlights || []).join(" ")}`),
+            ...(parsed.extractedData.projects || []).map((p) => `${p.name || ""} ${p.description || ""}`),
+            ...(parsed.extractedData.certifications || [])
+        ].join(" ").trim();
+
+        const jobSummaryText = [
+            targetRole.title || "",
+            ...(targetRole.requiredSkills || []),
+            ...(targetRole.preferredSkills || [])
+        ].join(" ").trim();
+
+        const mlMatch = await mlClient.matchResumeToJob({
+            resumeText: resumeSummaryText,
+            jobText: jobSummaryText,
+            requiredSkills: targetRole.requiredSkills || [],
+            preferredSkills: targetRole.preferredSkills || []
+        });
+
+        if (mlMatch.ok && mlMatch.data) {
+            lexicalAnalysis = {
+                lexicalSimilarity: mlMatch.data.lexical_similarity ?? mlMatch.data.tfidf_cosine_similarity ?? null,
+                isCalibratedPercentage: false,
+                topOverlappingTerms: Array.isArray(mlMatch.data.top_overlapping_terms)
+                    ? mlMatch.data.top_overlapping_terms
+                    : [],
+                matcherSource: "ml_service_tfidf",
+                explanation: String(mlMatch.data.explanation || "")
+            };
+        }
+    }
+
     const analysis = await ResumeAnalysis.create({
         userId: actor._id,
         resumeId: resume._id,
@@ -207,7 +251,8 @@ async function analyzeSkillGap(actor, payload) {
         parserWarnings: parsed.warnings,
         extractedData: parsed.extractedData,
         targetRole,
-        skillGapAnalysis
+        skillGapAnalysis,
+        lexicalAnalysis
     });
 
     return analysis;

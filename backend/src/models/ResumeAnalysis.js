@@ -150,6 +150,17 @@ const resumeAnalysisSchema = new mongoose.Schema(
             potentialKnowledgeGaps: { type: [String], default: [] },
             learningPriorities: { type: [learningPrioritySchema], default: [] },
             summaryNote: { type: String, default: "" }
+        },
+        lexicalAnalysis: {
+            lexicalSimilarity: { type: Number, min: 0, max: 1, default: null },
+            isCalibratedPercentage: { type: Boolean, default: false },
+            topOverlappingTerms: { type: [String], default: [] },
+            matcherSource: {
+                type: String,
+                enum: ["ml_service_tfidf", "rule_based_fallback"],
+                default: "rule_based_fallback"
+            },
+            explanation: { type: String, default: "" }
         }
     },
     {

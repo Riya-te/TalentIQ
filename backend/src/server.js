@@ -1,8 +1,17 @@
-require("dotenv").config({ quiet: true });
+const path = require("path");
+const dotenv = require("dotenv");
+
+// Always resolve backend/.env relative to this file so env loading works
+// regardless of the terminal's current working directory.
+dotenv.config({
+    path: path.resolve(__dirname, "../.env"),
+    quiet: true
+});
 
 const app = require("./app");
 const { getEnv } = require("./config/env");
 const { connectDB, disconnectDB } = require("./config/db");
+const mlClient = require("./services/mlClient.service");
 const logger = require("./config/logger");
 
 let server = null;
@@ -47,7 +56,9 @@ async function startServer() {
         logger.info("TalentIQ server running", {
             port: env.PORT,
             env: env.NODE_ENV,
-            clientUrl: env.CLIENT_URL
+            clientUrl: env.CLIENT_URL,
+            mlServiceConfigured: mlClient.isConfigured(),
+            mlServiceApiKeySet: Boolean(env.ML_SERVICE_API_KEY)
         });
     });
 
