@@ -21,6 +21,7 @@ import { CandidateDashboard } from './pages/candidate/CandidateDashboard';
 import { CandidateProfilePage } from './pages/candidate/CandidateProfilePage';
 import { CandidateResumePage } from './pages/candidate/CandidateResumePage';
 import { ResumeIntelligencePage } from './pages/candidate/ResumeIntelligencePage';
+import { AICompanionPage } from './pages/candidate/AICompanionPage';
 import { CandidateApplicationsPage } from './pages/candidate/CandidateApplicationsPage';
 import { CandidateApplicationDetailPage } from './pages/candidate/CandidateApplicationDetailPage';
 
@@ -75,6 +76,7 @@ export default function App() {
               <Route path="profile" element={<CandidateProfilePage />} />
               <Route path="resume" element={<CandidateResumePage />} />
               <Route path="intelligence" element={<ResumeIntelligencePage />} />
+              <Route path="companion" element={<AICompanionPage />} />
               <Route path="jobs" element={<BrowseJobsPage insideDashboard />} />
               <Route path="applications" element={<CandidateApplicationsPage />} />
               <Route path="applications/:applicationId" element={<CandidateApplicationDetailPage />} />

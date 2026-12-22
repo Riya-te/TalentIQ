@@ -1,0 +1,255 @@
+const AppError = require("../utils/AppError");
+const logger = require("../config/logger");
+
+const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+const DEFAULT_TIMEOUT_MS = 25000;
+const MAX_OUTPUT_TOKENS = 2048;
+const VALID_THINKING_LEVELS = new Set(["LOW", "MEDIUM", "HIGH", "XHIGH"]);
+
+function getLlmConfig() {
+    const provider = String(process.env.LLM_PROVIDER || "").trim().toLowerCase();
+    const apiKey = String(process.env.LLM_API_KEY || "").trim();
+    const model = String(process.env.LLM_MODEL || "").trim();
+    const rawBaseUrl = String(process.env.LLM_BASE_URL || "").trim();
+    const baseUrl = (rawBaseUrl || DEFAULT_GEMINI_BASE_URL).replace(/\/+$/, "");
+
+    const parsedTimeout = Number(process.env.LLM_TIMEOUT_MS);
+    const timeoutMs =
+        Number.isFinite(parsedTimeout) && parsedTimeout >= 2000 && parsedTimeout <= 60000
+            ? parsedTimeout
+            : DEFAULT_TIMEOUT_MS;
+
+    const rawThinking = String(process.env.LLM_THINKING_LEVEL || "").trim().toUpperCase();
+    const thinkingLevel = VALID_THINKING_LEVELS.has(rawThinking)
+        ? rawThinking
+        : model === "gemini-4-hydrogen"
+            ? "LOW"
+            : "";
+
+    return { provider, apiKey, model, baseUrl, timeoutMs, thinkingLevel };
+}
+
+function scrubSecret(text, secret) {
+    const raw = String(text || "");
+    if (!secret) return raw;
+    return raw.split(secret).join("[REDACTED]");
+}
+
+function isConfigured() {
+    const { provider, apiKey, model } = getLlmConfig();
+    return provider === "gemini" && Boolean(apiKey) && Boolean(model);
+}
+
+/**
+ * Calls the official Gemini Developer API generateContent endpoint server-side only.
+ * Passes the API key via the x-goog-api-key header (never in query string or responses).
+ * Does NOT silently substitute another model if the configured model is missing or unavailable.
+ */
+async function callGeminiGenerateContent({ systemInstruction, messages, config }) {
+    const { apiKey, model, baseUrl, timeoutMs } = config;
+    const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
+
+    // Gemini expects roles "user" and "model"
+    const contents = messages
+        .filter((m) => m && typeof m.content === "string" && m.content.trim())
+        .map((m) => ({
+            role: m.role === "assistant" ? "model" : "user",
+            parts: [{ text: m.content.trim() }]
+        }));
+
+    if (contents.length === 0) {
+        throw AppError.badRequest("At least one message is required.", undefined, "EMPTY_MESSAGE");
+    }
+
+    const generationConfig = {
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        ...(config.thinkingLevel
+            ? { thinkingConfig: { thinkingLevel: config.thinkingLevel } }
+            : {})
+    };
+
+    const requestBody = {
+        system_instruction: {
+            parts: [{ text: String(systemInstruction || "") }]
+        },
+        contents,
+        generationConfig
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": apiKey
+            },
+            body: JSON.stringify(requestBody),
+            signal: controller.signal
+        });
+
+        if (!response.ok) {
+            let apiStatus = "";
+            let apiMessage = "";
+            try {
+                const errJson = await response.json();
+                apiStatus = String(errJson?.error?.status || "");
+                apiMessage = scrubSecret(errJson?.error?.message || "", apiKey).slice(0, 200);
+            } catch {
+                apiStatus = "";
+            }
+
+            if (response.status === 429 || /RESOURCE_EXHAUSTED/i.test(apiStatus)) {
+                logger.warn("Gemini API quota or rate limit exceeded", { model, status: response.status });
+                throw new AppError(
+                    "AI Companion quota or rate limit has been reached. Please try again shortly.",
+                    429,
+                    "LLM_QUOTA_EXCEEDED"
+                );
+            }
+
+            if (
+                response.status === 401 ||
+                response.status === 403 ||
+                /API_KEY_INVALID|PERMISSION_DENIED/i.test(apiMessage)
+            ) {
+                logger.warn("Gemini API authentication rejected", { model, status: response.status });
+                throw new AppError(
+                    "The server's Gemini API key was rejected or lacks permission. Please verify server configuration.",
+                    502,
+                    "LLM_AUTH_FAILED"
+                );
+            }
+
+            if (response.status === 404 || /NOT_FOUND/i.test(apiStatus)) {
+                logger.warn("Configured Gemini model is unavailable", { model, status: response.status });
+                throw new AppError(
+                    `Configured Gemini model "${model}" is unavailable through the Gemini Developer API. No fallback model was substituted.`,
+                    502,
+                    "LLM_MODEL_UNAVAILABLE"
+                );
+            }
+
+            if (response.status === 503 || /UNAVAILABLE|OVERLOADED/i.test(apiStatus)) {
+                logger.warn("Gemini model temporarily overloaded or unavailable", {
+                    model,
+                    status: response.status,
+                    apiStatus: apiStatus || "UNAVAILABLE"
+                });
+                throw new AppError(
+                    `Gemini model "${model}" is currently experiencing high demand. Please try again in a moment.`,
+                    503,
+                    "LLM_OVERLOADED"
+                );
+            }
+
+            logger.warn("Gemini API returned non-OK status", {
+                model,
+                status: response.status,
+                apiStatus: apiStatus || "unknown",
+                detail: apiMessage || undefined
+            });
+            throw new AppError(
+                "The AI provider returned an error. Please try again shortly.",
+                502,
+                "LLM_PROVIDER_ERROR"
+            );
+        }
+
+        const data = await response.json();
+        const candidate = Array.isArray(data?.candidates) ? data.candidates[0] : null;
+        const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+
+        // Exclude internal thinking parts when Gemini 4 Hydrogen includes them
+        const replyText = parts
+            .filter((part) => !part?.thought && typeof part?.text === "string")
+            .map((part) => part.text)
+            .join("")
+            .trim();
+
+        if (!replyText) {
+            const blockReason = data?.promptFeedback?.blockReason || candidate?.finishReason || "empty";
+            logger.warn("Gemini API returned empty content", { model, reason: blockReason });
+            throw new AppError(
+                "The AI assistant could not generate a response for this prompt. Please rephrase and try again.",
+                502,
+                "LLM_EMPTY_RESPONSE"
+            );
+        }
+
+        return {
+            text: replyText.slice(0, 12000),
+            provider: "gemini",
+            model
+        };
+    } catch (err) {
+        if (err instanceof AppError) throw err;
+
+        if (err && err.name === "AbortError") {
+            logger.warn("Gemini API request timed out", { model, timeoutMs });
+            throw new AppError(
+                "The AI assistant took too long to respond. Please try again.",
+                504,
+                "LLM_TIMEOUT"
+            );
+        }
+
+        logger.warn("Gemini API network error", {
+            model,
+            reason: scrubSecret(err?.message || "network_error", apiKey).slice(0, 120)
+        });
+        throw new AppError(
+            "Unable to reach the AI provider right now. Please try again shortly.",
+            502,
+            "LLM_UNAVAILABLE"
+        );
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
+/**
+ * Provider-agnostic entry point so additional LLM providers can be added later
+ * without changing controllers, routes, or chat persistence logic.
+ */
+async function generateReply({ systemInstruction, messages }) {
+    const config = getLlmConfig();
+
+    if (!config.provider) {
+        throw AppError.serviceUnavailable(
+            "LLM_PROVIDER is not configured on the server.",
+            "LLM_NOT_CONFIGURED"
+        );
+    }
+
+    if (config.provider !== "gemini") {
+        throw AppError.serviceUnavailable(
+            `LLM provider "${config.provider}" is not supported yet.`,
+            "LLM_PROVIDER_UNSUPPORTED"
+        );
+    }
+
+    if (!config.apiKey) {
+        throw AppError.serviceUnavailable(
+            "LLM_API_KEY is not configured on the server.",
+            "LLM_NOT_CONFIGURED"
+        );
+    }
+
+    if (!config.model) {
+        throw AppError.serviceUnavailable(
+            "LLM_MODEL is not configured on the server.",
+            "LLM_MODEL_NOT_CONFIGURED"
+        );
+    }
+
+    return callGeminiGenerateContent({ systemInstruction, messages, config });
+}
+
+module.exports = {
+    getLlmConfig,
+    isConfigured,
+    generateReply
+};

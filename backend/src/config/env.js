@@ -39,6 +39,7 @@ const envSchema = z.object({
         (val) => !val || /^https?:\/\//.test(val),
         "LLM_BASE_URL must be a valid http(s) URL"
     ),
+    LLM_TIMEOUT_MS: z.coerce.number().int().min(2000).max(60000).default(25000),
     YOUTUBE_API_KEY: optionalNonEmptyString,
     YOUTUBE_CACHE_TTL_MS: z.coerce.number().int().positive().default(6 * 60 * 60 * 1000),
     STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),

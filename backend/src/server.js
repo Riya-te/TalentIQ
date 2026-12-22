@@ -12,6 +12,7 @@ const app = require("./app");
 const { getEnv } = require("./config/env");
 const { connectDB, disconnectDB } = require("./config/db");
 const mlClient = require("./services/mlClient.service");
+const llmProvider = require("./services/llmProvider.service");
 const logger = require("./config/logger");
 
 let server = null;
@@ -58,7 +59,10 @@ async function startServer() {
             env: env.NODE_ENV,
             clientUrl: env.CLIENT_URL,
             mlServiceConfigured: mlClient.isConfigured(),
-            mlServiceApiKeySet: Boolean(env.ML_SERVICE_API_KEY)
+            mlServiceApiKeySet: Boolean(env.ML_SERVICE_API_KEY),
+            aiAssistantConfigured: llmProvider.isConfigured(),
+            aiProvider: env.LLM_PROVIDER || null,
+            aiModel: env.LLM_MODEL || null
         });
     });
 

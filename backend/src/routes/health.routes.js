@@ -1,6 +1,7 @@
 const express = require("express");
 const { getDBStatus } = require("../config/db");
 const mlClient = require("../services/mlClient.service");
+const llmProvider = require("../services/llmProvider.service");
 const { sendSuccess } = require("../utils/apiResponse");
 
 const router = express.Router();
@@ -23,7 +24,8 @@ router.get("/ready", (_req, res) => {
     const db = getDBStatus();
     const mlConfigured = mlClient.isConfigured();
     const mlCircuit = mlClient.getCircuitState();
-    const aiConfigured = Boolean(process.env.LLM_API_KEY);
+    const llmConfig = llmProvider.getLlmConfig();
+    const aiConfigured = llmProvider.isConfigured();
     const ready = db.ready;
 
     return res.status(ready ? 200 : 503).json({
@@ -40,7 +42,9 @@ router.get("/ready", (_req, res) => {
                 },
                 aiAssistant: {
                     configured: aiConfigured,
-                    status: aiConfigured ? "pending_integration" : "not_configured"
+                    status: aiConfigured ? "configured" : "not_configured",
+                    provider: llmConfig.provider || null,
+                    model: llmConfig.model || null
                 }
             },
             timestamp: new Date().toISOString()

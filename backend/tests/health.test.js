@@ -144,4 +144,35 @@ describe("Health and routing foundation", () => {
             process.chdir(originalCwd);
         }
     });
+
+    test("GET /api/health/ready reports aiAssistant.configured consistently with llmProvider", async () => {
+        const keys = ["LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL"];
+        const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+        getDBStatus.mockReturnValue({ ready: true, state: "connected" });
+
+        try {
+            process.env.LLM_PROVIDER = "gemini";
+            process.env.LLM_API_KEY = "test-placeholder-key-not-real";
+            process.env.LLM_MODEL = "gemini-4-hydrogen";
+
+            const okRes = await request(app).get("/api/health/ready");
+            expect(okRes.body.data.dependencies.aiAssistant).toEqual({
+                configured: true,
+                status: "configured",
+                provider: "gemini",
+                model: "gemini-4-hydrogen"
+            });
+            expect(JSON.stringify(okRes.body)).not.toContain("test-placeholder-key-not-real");
+
+            delete process.env.LLM_MODEL;
+            const incompleteRes = await request(app).get("/api/health/ready");
+            expect(incompleteRes.body.data.dependencies.aiAssistant.configured).toBe(false);
+            expect(incompleteRes.body.data.dependencies.aiAssistant.status).toBe("not_configured");
+        } finally {
+            for (const k of keys) {
+                if (saved[k] === undefined) delete process.env[k];
+                else process.env[k] = saved[k];
+            }
+        }
+    });
 });
