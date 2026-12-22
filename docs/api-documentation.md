@@ -2,7 +2,7 @@
 
 Base URL: `VITE_API_BASE_URL` (default `http://localhost:5000/api/v1`).
 
-## Response Envelope
+## Response Envelope s
 
 - **Success:** `{ "success": true, "message"?: string, "data"?: any, "meta"?: { page, limit, total, totalPages, hasNextPage, hasPrevPage } }`
 - **Error:** `{ "success": false, "error": { "code": string, "message": string, "details"?: [{ field, message }], "requestId"?: string } }`
