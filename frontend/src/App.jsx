@@ -26,6 +26,7 @@ import { CandidateApplicationsPage } from './pages/candidate/CandidateApplicatio
 import { CandidateApplicationDetailPage } from './pages/candidate/CandidateApplicationDetailPage';
 
 import { RecruiterDashboard } from './pages/recruiter/RecruiterDashboard';
+import { RecruiterIntelligencePage } from './pages/recruiter/RecruiterIntelligencePage';
 import { RecruiterJobsPage } from './pages/recruiter/RecruiterJobsPage';
 import { RecruiterJobFormPage } from './pages/recruiter/RecruiterJobFormPage';
 import { RecruiterJobDetailPage } from './pages/recruiter/RecruiterJobDetailPage';
@@ -96,6 +97,7 @@ export default function App() {
             >
               <Route index element={<Navigate to="/recruiter/dashboard" replace />} />
               <Route path="dashboard" element={<RecruiterDashboard />} />
+              <Route path="intelligence" element={<RecruiterIntelligencePage />} />
               <Route path="jobs" element={<RecruiterJobsPage />} />
               <Route path="jobs/create" element={<RecruiterJobFormPage mode="create" />} />
               <Route path="jobs/:jobId" element={<RecruiterJobDetailPage />} />

@@ -34,6 +34,7 @@ const NAV_BY_ROLE = {
   ],
   recruiter: [
     { to: '/recruiter/dashboard', label: 'Overview', icon: LayoutDashboard },
+    { to: '/recruiter/intelligence', label: 'Intelligence', icon: Sparkles },
     { to: '/recruiter/jobs', label: 'Jobs', icon: Briefcase },
     { to: '/recruiter/organization', label: 'Organization', icon: Building2 },
     { to: '/recruiter/settings', label: 'Settings', icon: Settings },

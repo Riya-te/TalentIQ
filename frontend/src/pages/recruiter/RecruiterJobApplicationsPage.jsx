@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Columns3, FileText, List, Users } from 'lucide-react';
+import { ArrowLeft, Columns3, FileText, List, Sparkles, Users } from 'lucide-react';
 import { jobsService } from '../../services/jobs.service';
 import { extractErrorMessage } from '../../services/api';
 import { Card } from '../../components/ui/Card';
@@ -74,6 +74,15 @@ export function RecruiterJobApplicationsPage() {
         description="Inspect applicants in Pipeline or List view, access verified resumes, and advance hiring stages."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <Link to={`/recruiter/intelligence?jobId=${jobId}`}>
+              <Button
+                size="sm"
+                className="bg-[#3563F6] text-white shadow-[0_8px_20px_-10px_rgba(53,99,246,0.9)] hover:bg-[#2952DC]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Rank &amp; Compare
+              </Button>
+            </Link>
             <div className="inline-flex rounded-xl border border-white/15 bg-white/10 p-1 backdrop-blur-xs">
               <button
                 type="button"
