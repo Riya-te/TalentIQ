@@ -3,6 +3,7 @@ import { Button } from '../ui/Button';
 import { formatDate } from '../../utils/formatters';
 
 export function ChatSidebar({
+  mode = 'career',
   conversations,
   loading,
   activeId,
@@ -12,13 +13,27 @@ export function ChatSidebar({
   mobileOpen,
   onCloseMobile,
 }) {
+  const isStudyMode = mode === 'study';
+
   const content = (
-    <div className="flex h-full flex-col bg-[#0B1020] text-white">
+    <div
+      className={`flex h-full flex-col text-white transition-colors ${
+        isStudyMode
+          ? 'bg-gradient-to-b from-[#1E1442] via-[#24184E] to-[#171033]'
+          : 'bg-[#0B1020]'
+      }`}
+    >
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
         <div className="flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-[#A7A5FF]" />
-          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C7C5FF]">
-            Conversations
+          <MessageSquare
+            className={`h-4 w-4 ${isStudyMode ? 'text-[#C4B5FD]' : 'text-[#7CA0FF]'}`}
+          />
+          <span
+            className={`text-xs font-semibold uppercase tracking-[0.14em] ${
+              isStudyMode ? 'text-[#DDD6FE]' : 'text-[#DDEAFF]'
+            }`}
+          >
+            {isStudyMode ? 'Study History' : 'Career History'}
           </span>
         </div>
         {mobileOpen && (
@@ -39,11 +54,15 @@ export function ChatSidebar({
             onNewChat();
             if (onCloseMobile) onCloseMobile();
           }}
-          className="w-full justify-center bg-[#3563F6] text-white shadow-[0_8px_20px_-10px_rgba(53,99,246,0.9)] hover:bg-[#2952DC]"
+          className={`w-full justify-center text-white ${
+            isStudyMode
+              ? 'bg-[#6D28D9] shadow-[0_8px_20px_-10px_rgba(109,40,217,0.9)] hover:bg-[#5B21B6]'
+              : 'bg-[#3563F6] shadow-[0_8px_20px_-10px_rgba(53,99,246,0.9)] hover:bg-[#2952DC]'
+          }`}
           size="sm"
         >
           <Plus className="h-4 w-4" />
-          New Conversation
+          {isStudyMode ? 'New Study Session' : 'New Career Chat'}
         </Button>
       </div>
 
@@ -56,9 +75,13 @@ export function ChatSidebar({
           </div>
         ) : conversations.length === 0 ? (
           <div className="px-3 py-8 text-center">
-            <p className="text-xs font-medium text-slate-300">No saved conversations yet</p>
+            <p className="text-xs font-medium text-slate-200">
+              No {isStudyMode ? 'study' : 'career'} chats yet
+            </p>
             <p className="mt-1 text-[11px] leading-4 text-slate-400">
-              Your Career and Study chats will appear here once backend persistence is connected.
+              {isStudyMode
+                ? 'Start a subject explanation, MCQ set, or revision plan to save it here.'
+                : 'Start a roadmap review, resume check, or mock interview to save it here.'}
             </p>
           </div>
         ) : (
@@ -77,14 +100,16 @@ export function ChatSidebar({
                     }}
                     className={`flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 pr-9 text-left transition ${
                       isActive
-                        ? 'bg-white/[0.12] text-white ring-1 ring-[#A7A5FF]/35'
+                        ? isStudyMode
+                          ? 'bg-white/[0.14] text-white ring-1 ring-[#C4B5FD]/45'
+                          : 'bg-white/[0.12] text-white ring-1 ring-[#7CA0FF]/40'
                         : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
                     <span
                       className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
                         isStudy
-                          ? 'bg-emerald-500/20 text-emerald-300'
+                          ? 'bg-[#8B5CF6]/25 text-[#DDD6FE]'
                           : 'bg-[#3563F6]/25 text-[#DDEAFF]'
                       }`}
                     >

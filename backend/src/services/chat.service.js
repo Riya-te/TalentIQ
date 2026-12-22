@@ -13,6 +13,7 @@ const AppError = require("../utils/AppError");
 const { parsePagination } = require("../utils/pagination");
 
 const MAX_CONTEXT_MESSAGES = 16;
+const MAX_CAREER_CONTEXT_CHARS = 1200;
 
 /**
  * Builds a concise, privacy-safe read-only context summary strictly for the
@@ -37,36 +38,34 @@ async function buildCareerContext(userId) {
 
     if (latestAnalysis) {
         const skills = Array.isArray(latestAnalysis.extractedData?.skills)
-            ? latestAnalysis.extractedData.skills.slice(0, 40)
+            ? latestAnalysis.extractedData.skills.slice(0, 25)
             : [];
-        lines.push(`Resume parsing status: ${latestAnalysis.processingStatus || "unknown"} (source: ${latestAnalysis.parserSource || "unknown"})`);
+        lines.push(`Resume status: ${latestAnalysis.processingStatus || "unknown"}`);
         if (skills.length > 0) {
-            lines.push(`Skills detected in resume: ${skills.join(", ")}`);
+            lines.push(`Skills in resume: ${skills.join(", ")}`);
         }
         if (latestAnalysis.targetRole?.title) {
-            lines.push(`Selected target role: ${latestAnalysis.targetRole.title}`);
+            lines.push(`Target role: ${latestAnalysis.targetRole.title}`);
         }
         const gap = latestAnalysis.skillGapAnalysis;
         if (gap && typeof gap.matchScore === "number") {
-            lines.push(`Rule-based skill coverage score: ${gap.matchScore}%`);
-            if (gap.requiredCoverage) {
-                lines.push(`Required skills covered: ${gap.requiredCoverage.matched}/${gap.requiredCoverage.total} (${gap.requiredCoverage.percentage}%)`);
-            }
-            if (gap.preferredCoverage) {
-                lines.push(`Preferred skills covered: ${gap.preferredCoverage.matched}/${gap.preferredCoverage.total} (${gap.preferredCoverage.percentage}%)`);
-            }
-            const missingReq = (gap.missingRequiredSkills || []).map((s) => s.skill).slice(0, 15);
-            const missingPref = (gap.missingPreferredSkills || []).map((s) => s.skill).slice(0, 15);
+            lines.push(
+                `Skill coverage: ${gap.matchScore}%` +
+                (gap.requiredCoverage ? ` (req ${gap.requiredCoverage.matched}/${gap.requiredCoverage.total}` : "") +
+                (gap.preferredCoverage ? `, pref ${gap.preferredCoverage.matched}/${gap.preferredCoverage.total})` : gap.requiredCoverage ? ")" : "")
+            );
+            const missingReq = (gap.missingRequiredSkills || []).map((s) => s.skill).slice(0, 10);
+            const missingPref = (gap.missingPreferredSkills || []).map((s) => s.skill).slice(0, 10);
             if (missingReq.length > 0) {
-                lines.push(`Required skills not found in resume (do not assume unknown): ${missingReq.join(", ")}`);
+                lines.push(`Required not in resume (do not assume unknown): ${missingReq.join(", ")}`);
             }
             if (missingPref.length > 0) {
-                lines.push(`Preferred skills not found in resume (do not assume unknown): ${missingPref.join(", ")}`);
+                lines.push(`Preferred not in resume (do not assume unknown): ${missingPref.join(", ")}`);
             }
         }
         const lex = latestAnalysis.lexicalAnalysis;
         if (lex && typeof lex.lexicalSimilarity === "number") {
-            lines.push(`Uncalibrated TF-IDF lexical similarity (0-1): ${lex.lexicalSimilarity.toFixed(4)} (source: ${lex.matcherSource})`);
+            lines.push(`TF-IDF lexical similarity (0-1, uncalibrated): ${lex.lexicalSimilarity.toFixed(4)}`);
         }
     }
 
@@ -76,14 +75,16 @@ async function buildCareerContext(userId) {
             counts[item.status] = (counts[item.status] || 0) + 1;
         }
         const topics = latestRoadmap.items
-            .slice(0, 12)
+            .slice(0, 8)
             .map((i) => `${i.skill} (${i.priority}, ${i.status})`)
             .join("; ");
-        lines.push(`Active learning roadmap (${latestRoadmap.targetRoleTitle}): ${counts.completed} completed, ${counts.learning} learning, ${counts.not_started} not started.`);
-        lines.push(`Roadmap topics: ${topics}`);
+        lines.push(`Roadmap (${latestRoadmap.targetRoleTitle}): ${counts.completed} done, ${counts.learning} learning, ${counts.not_started} pending. Topics: ${topics}`);
     }
 
-    return lines.join("\n");
+    const joined = lines.join("\n");
+    return joined.length > MAX_CAREER_CONTEXT_CHARS
+        ? `${joined.slice(0, MAX_CAREER_CONTEXT_CHARS).trimEnd()}...`
+        : joined;
 }
 
 function buildAutoTitle(content, mode) {

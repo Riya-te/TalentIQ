@@ -500,20 +500,47 @@ describe("TalentIQ AI Companion API (Gemini mocked)", () => {
         expect(badModel.status).toBe(502);
         expect(badModel.body.error.code).toBe("LLM_MODEL_UNAVAILABLE");
 
-        // Provider high-demand / unavailable -> 503 LLM_OVERLOADED
-        global.fetch = jest.fn().mockResolvedValue({
+        // Provider high-demand / unavailable -> retries transiently then returns 503 LLM_OVERLOADED
+        process.env.LLM_TIMEOUT_MS = "10000";
+        const overloadMock = jest.fn().mockResolvedValue({
             ok: false,
             status: 503,
             json: async () => ({
                 error: { status: "UNAVAILABLE", message: "High demand spike" }
             })
         });
+        global.fetch = overloadMock;
         const overloaded = await request(app)
             .post(`/api/v1/chat/conversations/${convId}/messages`)
             .set("Authorization", `Bearer ${tokenA}`)
             .send({ content: "Hello" });
         expect(overloaded.status).toBe(503);
         expect(overloaded.body.error.code).toBe("LLM_OVERLOADED");
+        expect(overloadMock).toHaveBeenCalledTimes(3); // 1 initial + 2 backoff retries
+
+        // Transient 503 followed by 200 succeeds without duplicating user messages in DB
+        const recoverMock = jest
+            .fn()
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 503,
+                json: async () => ({ error: { status: "UNAVAILABLE", message: "Brief spike" } })
+            })
+            .mockResolvedValueOnce(makeGeminiOk("Recovered after retry."));
+        global.fetch = recoverMock;
+        const recovered = await request(app)
+            .post(`/api/v1/chat/conversations/${convId}/messages`)
+            .set("Authorization", `Bearer ${tokenA}`)
+            .send({ content: "Recover test" });
+        expect(recovered.status).toBe(200);
+        expect(recovered.body.data.assistantMessage.content).toBe("Recovered after retry.");
+        expect(recoverMock).toHaveBeenCalledTimes(2);
+        expect(recovered.body.data.conversation.messages).toHaveLength(2);
+
+        // Reset messages for remaining error check
+        const convObj = Array.from(mockStore.conversations.values()).find((c) => String(c._id) === String(convId));
+        convObj.messages = [];
+        convObj.messageCount = 0;
 
         // Timeout -> 504
         const abortErr = new Error("aborted");

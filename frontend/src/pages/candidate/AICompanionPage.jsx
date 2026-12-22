@@ -15,62 +15,83 @@ import { chatService } from '../../services/chat.service';
 import { extractErrorMessage } from '../../services/api';
 import { ChatSidebar } from '../../components/chat/ChatSidebar';
 import { ChatMessageList } from '../../components/chat/ChatMessageList';
+import { CareerCompanionDashboard } from '../../components/chat/CareerCompanionDashboard';
+import { StudyCompanionDashboard } from '../../components/chat/StudyCompanionDashboard';
 import { CHAT_MODES, MAX_MESSAGE_LENGTH } from '../../components/chat/chatPrompts';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Spinner } from '../../components/ui/Feedback';
 
+const EMPTY_MODE_STATE = {
+  career: [],
+  study: [],
+};
+
 export function AICompanionPage() {
   const { user } = useAuth();
   const toast = useToast();
 
   const [mode, setMode] = useState('career');
-  const [conversations, setConversations] = useState([]);
-  const [activeId, setActiveId] = useState(null);
-  const [messages, setMessages] = useState([]);
+  // Independent conversation histories, active conversations, and messages per mode
+  const [conversationsByMode, setConversationsByMode] = useState(EMPTY_MODE_STATE);
+  const [activeIdByMode, setActiveIdByMode] = useState({ career: null, study: null });
+  const [messagesByMode, setMessagesByMode] = useState(EMPTY_MODE_STATE);
+  const [loadingListByMode, setLoadingListByMode] = useState({ career: true, study: true });
 
-  const [loadingList, setLoadingList] = useState(true);
   const [loadingConv, setLoadingConv] = useState(false);
   const [sending, setSending] = useState(false);
   const [backendPending, setBackendPending] = useState(false);
   const [error, setError] = useState('');
 
-  const [draft, setDraft] = useState('');
+  const [draftByMode, setDraftByMode] = useState({ career: '', study: '' });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const isStudy = mode === 'study';
   const activeMode = CHAT_MODES[mode] || CHAT_MODES.career;
+  const conversations = conversationsByMode[mode] || [];
+  const activeId = activeIdByMode[mode] || null;
+  const messages = messagesByMode[mode] || [];
+  const loadingList = loadingListByMode[mode];
+  const draft = draftByMode[mode] || '';
 
-  const loadConversations = useCallback(async () => {
-    setLoadingList(true);
-    setError('');
+  const loadConversationsForMode = useCallback(async (targetMode) => {
+    setLoadingListByMode((prev) => ({ ...prev, [targetMode]: true }));
     try {
-      const { items } = await chatService.listConversations({ limit: 30 });
-      setConversations(items);
+      const { items } = await chatService.listConversations({ mode: targetMode, limit: 30 });
+      const filtered = items.filter((item) => (item.mode || 'career') === targetMode);
+      setConversationsByMode((prev) => ({ ...prev, [targetMode]: filtered }));
       setBackendPending(false);
     } catch (err) {
       if (err?.response?.status === 404) {
         setBackendPending(true);
-        setConversations([]);
+        setConversationsByMode((prev) => ({ ...prev, [targetMode]: [] }));
       } else {
-        setError(extractErrorMessage(err, 'Unable to load conversation history.'));
+        setError(extractErrorMessage(err, `Unable to load ${targetMode} conversation history.`));
       }
     } finally {
-      setLoadingList(false);
+      setLoadingListByMode((prev) => ({ ...prev, [targetMode]: false }));
     }
   }, []);
 
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
-      if (active) loadConversations();
+      if (active) {
+        loadConversationsForMode('career');
+        loadConversationsForMode('study');
+      }
     });
     return () => {
       active = false;
     };
-  }, [loadConversations]);
+  }, [loadConversationsForMode]);
+
+  const setDraft = (value) => {
+    setDraftByMode((prev) => ({ ...prev, [mode]: value }));
+  };
 
   const handleSelectConversation = async (conversationId) => {
     if (!conversationId || conversationId === activeId) return;
@@ -78,9 +99,13 @@ export function AICompanionPage() {
     setError('');
     try {
       const conv = await chatService.getConversation(conversationId);
-      setActiveId(conv._id || conv.id);
-      setMode(conv.mode === 'study' ? 'study' : 'career');
-      setMessages(Array.isArray(conv.messages) ? conv.messages : []);
+      const convMode = conv.mode === 'study' ? 'study' : 'career';
+      setMode(convMode);
+      setActiveIdByMode((prev) => ({ ...prev, [convMode]: conv._id || conv.id }));
+      setMessagesByMode((prev) => ({
+        ...prev,
+        [convMode]: Array.isArray(conv.messages) ? conv.messages : [],
+      }));
     } catch (err) {
       setError(extractErrorMessage(err, 'Unable to open this conversation.'));
     } finally {
@@ -89,25 +114,22 @@ export function AICompanionPage() {
   };
 
   const handleNewChat = (nextMode = mode) => {
-    setActiveId(null);
-    setMessages([]);
+    setActiveIdByMode((prev) => ({ ...prev, [nextMode]: null }));
+    setMessagesByMode((prev) => ({ ...prev, [nextMode]: [] }));
+    setDraftByMode((prev) => ({ ...prev, [nextMode]: '' }));
     setMode(nextMode);
     setError('');
-    setDraft('');
   };
 
   const handleModeSwitch = (nextMode) => {
     if (nextMode === mode) return;
     setMode(nextMode);
-    // Start a clean draft context when switching modes on an empty conversation
-    if (messages.length === 0) {
-      setActiveId(null);
-      setError('');
-    }
+    setError('');
   };
 
   const handleSend = async (rawText) => {
-    const content = String(rawText ?? draft).trim();
+    const targetMode = mode;
+    const content = String(rawText ?? draftByMode[targetMode]).trim();
     if (!content || sending) return;
 
     if (content.length > MAX_MESSAGE_LENGTH) {
@@ -116,54 +138,67 @@ export function AICompanionPage() {
     }
 
     if (backendPending) {
-      setError(
-        'Backend chat API (/api/v1/chat) is not enabled yet. It will be implemented in Phase 2 and connected to an LLM provider in Phase 3.'
-      );
+      setError('Backend chat API (/api/v1/chat) is not currently available.');
       return;
     }
 
     setSending(true);
     setError('');
-    setDraft('');
+    setDraftByMode((prev) => ({ ...prev, [targetMode]: '' }));
 
     const optimisticUserMsg = {
       role: 'user',
       content,
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => [...prev, optimisticUserMsg]);
+    setMessagesByMode((prev) => ({
+      ...prev,
+      [targetMode]: [...(prev[targetMode] || []), optimisticUserMsg],
+    }));
 
     try {
-      let targetConvId = activeId;
+      let targetConvId = activeIdByMode[targetMode];
       if (!targetConvId) {
         const created = await chatService.createConversation({
-          mode,
+          mode: targetMode,
           title: content.slice(0, 60),
         });
         targetConvId = created?._id || created?.id;
-        setActiveId(targetConvId);
+        setActiveIdByMode((prev) => ({ ...prev, [targetMode]: targetConvId }));
         if (created) {
-          setConversations((prev) => [created, ...prev.filter((c) => (c._id || c.id) !== targetConvId)]);
+          setConversationsByMode((prev) => ({
+            ...prev,
+            [targetMode]: [
+              created,
+              ...(prev[targetMode] || []).filter((c) => (c._id || c.id) !== targetConvId),
+            ],
+          }));
         }
       }
 
       const data = await chatService.sendMessage(targetConvId, content);
       if (data?.conversation?.messages) {
-        setMessages(data.conversation.messages);
-        setConversations((prev) =>
-          prev.map((c) => ((c._id || c.id) === targetConvId ? { ...c, ...data.conversation } : c))
-        );
+        setMessagesByMode((prev) => ({ ...prev, [targetMode]: data.conversation.messages }));
+        setConversationsByMode((prev) => ({
+          ...prev,
+          [targetMode]: (prev[targetMode] || []).map((c) =>
+            (c._id || c.id) === targetConvId ? { ...c, ...data.conversation } : c
+          ),
+        }));
       } else if (data?.assistantMessage) {
-        setMessages((prev) => [...prev, data.assistantMessage]);
+        setMessagesByMode((prev) => ({
+          ...prev,
+          [targetMode]: [...(prev[targetMode] || []), data.assistantMessage],
+        }));
       }
     } catch (err) {
-      // Remove optimistic message on failure so chat stays accurate
-      setMessages((prev) => prev.filter((m) => m !== optimisticUserMsg));
+      setMessagesByMode((prev) => ({
+        ...prev,
+        [targetMode]: (prev[targetMode] || []).filter((m) => m !== optimisticUserMsg),
+      }));
       if (err?.response?.status === 404) {
         setBackendPending(true);
-        setError(
-          'Backend chat API (/api/v1/chat) is not enabled yet. It will be connected in Phase 2.'
-        );
+        setError('Backend chat API (/api/v1/chat) is not currently available.');
       } else {
         setError(extractErrorMessage(err, 'Unable to get a response right now. Please try again.'));
       }
@@ -173,22 +208,24 @@ export function AICompanionPage() {
   };
 
   const handleRegenerate = async () => {
-    if (!activeId || sending) return;
+    const targetMode = mode;
+    const targetConvId = activeIdByMode[targetMode];
+    if (!targetConvId || sending) return;
     setSending(true);
     setError('');
     try {
-      const data = await chatService.regenerateLastResponse(activeId);
+      const data = await chatService.regenerateLastResponse(targetConvId);
       if (data?.conversation?.messages) {
-        setMessages(data.conversation.messages);
+        setMessagesByMode((prev) => ({ ...prev, [targetMode]: data.conversation.messages }));
       } else if (data?.assistantMessage) {
-        setMessages((prev) => {
-          const next = [...prev];
+        setMessagesByMode((prev) => {
+          const next = [...(prev[targetMode] || [])];
           if (next.length > 0 && next[next.length - 1].role === 'assistant') {
             next[next.length - 1] = data.assistantMessage;
           } else {
             next.push(data.assistantMessage);
           }
-          return next;
+          return { ...prev, [targetMode]: next };
         });
       }
     } catch (err) {
@@ -201,13 +238,17 @@ export function AICompanionPage() {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     const targetId = deleteTarget._id || deleteTarget.id;
+    const targetMode = deleteTarget.mode === 'study' ? 'study' : mode;
     setDeleting(true);
     try {
       await chatService.deleteConversation(targetId);
-      setConversations((prev) => prev.filter((c) => (c._id || c.id) !== targetId));
-      if (activeId === targetId) {
-        setActiveId(null);
-        setMessages([]);
+      setConversationsByMode((prev) => ({
+        ...prev,
+        [targetMode]: (prev[targetMode] || []).filter((c) => (c._id || c.id) !== targetId),
+      }));
+      if (activeIdByMode[targetMode] === targetId) {
+        setActiveIdByMode((prev) => ({ ...prev, [targetMode]: null }));
+        setMessagesByMode((prev) => ({ ...prev, [targetMode]: [] }));
       }
       toast.success('Conversation cleared.');
       setDeleteTarget(null);
@@ -227,8 +268,13 @@ export function AICompanionPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-7.25rem)] min-h-[580px] overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_20px_55px_-28px_rgba(11,16,32,0.28)]">
+    <div
+      className={`flex h-[calc(100vh-7.25rem)] min-h-[580px] overflow-hidden rounded-2xl border bg-white shadow-[0_20px_55px_-28px_rgba(11,16,32,0.28)] ${
+        isStudy ? 'border-[#DDD6FE]' : 'border-slate-200/90'
+      }`}
+    >
       <ChatSidebar
+        mode={mode}
         conversations={conversations}
         loading={loadingList}
         activeId={activeId}
@@ -239,34 +285,46 @@ export function AICompanionPage() {
         onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
-      {/* Main chat pane */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#F5F7FC]">
-        {/* Top bar */}
-        <header className="surface-midnight flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white sm:px-5">
+      {/* Main chat / dashboard pane */}
+      <div
+        className={`flex min-w-0 flex-1 flex-col transition-colors ${
+          isStudy ? 'bg-[#F7F5FF]' : 'bg-[#F5F7FC]'
+        }`}
+      >
+        {/* Mode-specific Top Bar */}
+        <header
+          className={`flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white transition-colors sm:px-5 ${
+            isStudy
+              ? 'bg-gradient-to-r from-[#2B1B5E] via-[#4C2DA8] to-[#3B2182]'
+              : 'surface-midnight'
+          }`}
+        >
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="Open conversation history"
-              className="rounded-lg border border-white/15 bg-white/[0.06] p-2 text-slate-200 hover:bg-white/10 lg:hidden"
+              className="rounded-lg border border-white/15 bg-white/[0.08] p-2 text-slate-200 hover:bg-white/15 lg:hidden"
             >
               <PanelLeft className="h-4 w-4" />
             </button>
             <div>
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#A7A5FF]" />
+                {isStudy ? (
+                  <GraduationCap className="h-4 w-4 text-[#DDD6FE]" />
+                ) : (
+                  <Briefcase className="h-4 w-4 text-[#7CA0FF]" />
+                )}
                 <h1 className="text-sm font-bold tracking-tight text-white sm:text-base">
-                  TalentIQ AI Companion
+                  {activeMode.label}
                 </h1>
                 {backendPending && (
                   <Badge tone="amber" className="hidden sm:inline-flex">
-                    Phase 1 UI Ready
+                    API Unavailable
                   </Badge>
                 )}
               </div>
-              <p className="hidden text-[11px] text-slate-300 sm:block">
-                {activeMode.tagline}
-              </p>
+              <p className="hidden text-[11px] text-white/75 sm:block">{activeMode.tagline}</p>
             </div>
           </div>
 
@@ -275,11 +333,15 @@ export function AICompanionPage() {
             <div
               role="tablist"
               aria-label="AI Companion Mode"
-              className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.07] p-1"
+              className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.08] p-1"
             >
               {['career', 'study'].map((m) => {
                 const isSelected = mode === m;
                 const Icon = m === 'study' ? GraduationCap : Briefcase;
+                const activeClass =
+                  m === 'study'
+                    ? 'bg-[#7C3AED] text-white shadow-sm'
+                    : 'bg-[#3563F6] text-white shadow-sm';
                 return (
                   <button
                     key={m}
@@ -288,9 +350,7 @@ export function AICompanionPage() {
                     type="button"
                     onClick={() => handleModeSwitch(m)}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      isSelected
-                        ? 'bg-[#3563F6] text-white shadow-sm'
-                        : 'text-slate-300 hover:text-white'
+                      isSelected ? activeClass : 'text-slate-200 hover:text-white'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -307,13 +367,14 @@ export function AICompanionPage() {
                   setDeleteTarget(
                     conversations.find((c) => (c._id || c.id) === activeId) || {
                       _id: activeId,
+                      mode,
                       title: 'this conversation',
                     }
                   )
                 }
                 title="Clear conversation"
                 aria-label="Clear conversation"
-                className="rounded-xl border border-white/15 bg-white/[0.06] p-2 text-slate-300 transition hover:border-rose-400/40 hover:bg-rose-500/20 hover:text-rose-200"
+                className="rounded-xl border border-white/15 bg-white/[0.08] p-2 text-slate-200 transition hover:border-rose-400/40 hover:bg-rose-500/20 hover:text-rose-200"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -321,65 +382,38 @@ export function AICompanionPage() {
           </div>
         </header>
 
-        {/* Backend pending status strip (honest — never fakes AI responses) */}
+        {/* Backend pending status strip */}
         {backendPending && (
           <div className="flex items-start gap-2.5 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-6">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <span>
-              <strong>Frontend preview (Phase 1):</strong> Chat history persistence (
-              <code>/api/v1/chat</code>) and live LLM responses are not yet enabled. They will be
-              connected in Phases 2 and 3 after your verification.
+              Chat API (<code>/api/v1/chat</code>) is currently unreachable. Start the backend
+              server to persist conversations and receive live AI responses.
             </span>
           </div>
         )}
 
-        {/* Messages or Starter Empty State */}
+        {/* Messages or Separate Mode Dashboard */}
         <div className="flex-1 overflow-y-auto">
           {loadingConv ? (
             <Spinner label="Loading conversation..." />
           ) : messages.length === 0 ? (
-            <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center px-4 py-8 sm:px-6">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#3563F6] to-[#14234A] text-white shadow-lg">
-                {mode === 'study' ? (
-                  <GraduationCap className="h-7 w-7 text-[#DDEAFF]" />
-                ) : (
-                  <Briefcase className="h-7 w-7 text-[#DDEAFF]" />
-                )}
-              </div>
-              <h2 className="mt-4 text-center text-xl font-bold tracking-tight text-[#0B1020] sm:text-2xl">
-                {mode === 'study' ? 'Study Assistant' : 'Career Assistant'}
-              </h2>
-              <p className="mt-1.5 max-w-lg text-center text-sm leading-6 text-slate-600">
-                {activeMode.tagline}
-              </p>
-
-              <div className="mt-7 grid w-full gap-2.5 sm:grid-cols-2">
-                {activeMode.prompts.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => {
-                      if (backendPending) {
-                        setDraft(prompt);
-                        setError(
-                          'Prompt ready. Backend chat API (/api/v1/chat) will be connected in Phase 2 and live LLM responses in Phase 3.'
-                        );
-                      } else {
-                        handleSend(prompt);
-                      }
-                    }}
-                    className="group rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-left text-xs font-medium text-[#0B1020] shadow-2xs transition hover:-translate-y-0.5 hover:border-[#3563F6]/50 hover:bg-[#EEF3FF]/60 hover:shadow-sm sm:text-[13px]"
-                  >
-                    <span className="flex items-start justify-between gap-2">
-                      <span>{prompt}</span>
-                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-300 transition group-hover:text-[#3563F6]" />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            isStudy ? (
+              <StudyCompanionDashboard
+                user={user}
+                onSendPrompt={handleSend}
+                disabled={sending}
+              />
+            ) : (
+              <CareerCompanionDashboard
+                user={user}
+                onSendPrompt={handleSend}
+                disabled={sending}
+              />
+            )
           ) : (
             <ChatMessageList
+              mode={mode}
               messages={messages}
               userName={user?.fullName}
               sending={sending}
@@ -403,10 +437,20 @@ export function AICompanionPage() {
           </div>
         )}
 
-        {/* Message composer */}
-        <footer className="border-t border-slate-200/90 bg-white px-4 py-3 sm:px-6">
+        {/* Mode-themed Message Composer */}
+        <footer
+          className={`border-t px-4 py-3 sm:px-6 ${
+            isStudy ? 'border-[#DDD6FE] bg-white' : 'border-slate-200/90 bg-white'
+          }`}
+        >
           <div className="mx-auto max-w-4xl">
-            <div className="flex items-end gap-2.5 rounded-2xl border border-slate-300 bg-[#F5F7FC] p-2 transition focus-within:border-[#3563F6] focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgba(53,99,246,0.12)]">
+            <div
+              className={`flex items-end gap-2.5 rounded-2xl border p-2 transition ${
+                isStudy
+                  ? 'border-[#C4B5FD] bg-[#FAF8FF] focus-within:border-[#7C3AED] focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgba(124,58,237,0.12)]'
+                  : 'border-slate-300 bg-[#F5F7FC] focus-within:border-[#3563F6] focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgba(53,99,246,0.12)]'
+              }`}
+            >
               <textarea
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -414,14 +458,16 @@ export function AICompanionPage() {
                 rows={1}
                 maxLength={MAX_MESSAGE_LENGTH}
                 placeholder={activeMode.placeholder}
-                aria-label="Message AI Companion"
+                aria-label={`Message ${activeMode.label}`}
                 className="max-h-36 min-h-[38px] flex-1 resize-none bg-transparent px-2 py-2 text-sm text-[#0B1020] placeholder:text-slate-400 focus:outline-none"
               />
               <Button
                 onClick={() => handleSend()}
                 isLoading={sending}
                 disabled={!draft.trim() || sending}
-                className="shrink-0 bg-[#3563F6] text-white hover:bg-[#2952DC]"
+                className={`shrink-0 text-white ${
+                  isStudy ? 'bg-[#6D28D9] hover:bg-[#5B21B6]' : 'bg-[#3563F6] hover:bg-[#2952DC]'
+                }`}
                 size="sm"
               >
                 <Send className="h-4 w-4" />
@@ -429,7 +475,12 @@ export function AICompanionPage() {
               </Button>
             </div>
             <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
-              <span>AI guidance may be imperfect. Verify important academic and career facts.</span>
+              <span className="inline-flex items-center gap-1">
+                <Sparkles className={`h-3 w-3 ${isStudy ? 'text-[#8B5CF6]' : 'text-[#3563F6]'}`} />
+                {isStudy
+                  ? 'Study Mode uses academic instructions without resume data.'
+                  : 'Career Mode grounds advice in your own authorized resume snapshot.'}
+              </span>
               <span className="tabular-nums">
                 {draft.length}/{MAX_MESSAGE_LENGTH}
               </span>

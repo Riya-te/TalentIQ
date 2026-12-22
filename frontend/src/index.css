@@ -204,6 +204,135 @@
   transform: translate3d(0, 0, 0);
 }
 
+/* Scoped Markdown typography for TalentIQ AI Companion assistant replies */
+.tiq-markdown {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.tiq-markdown > :first-child {
+  margin-top: 0;
+}
+
+.tiq-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.tiq-markdown h1 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 750;
+  line-height: 1.35;
+  color: #0b1020;
+}
+
+.tiq-markdown h2 {
+  margin: 0.95rem 0 0.45rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #0b1020;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 0.2rem;
+}
+
+.tiq-markdown h3 {
+  margin: 0.85rem 0 0.35rem;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #14234a;
+}
+
+.tiq-markdown h4 {
+  margin: 0.7rem 0 0.25rem;
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: #1e293b;
+}
+
+.tiq-markdown p {
+  margin: 0.55rem 0;
+  line-height: 1.62;
+  color: #1e293b;
+}
+
+.tiq-markdown strong {
+  font-weight: 650;
+  color: #0b1020;
+}
+
+.tiq-markdown em {
+  font-style: italic;
+}
+
+.tiq-markdown ul {
+  margin: 0.5rem 0;
+  padding-left: 1.35rem;
+  list-style-type: disc;
+}
+
+.tiq-markdown ol {
+  margin: 0.5rem 0;
+  padding-left: 1.45rem;
+  list-style-type: decimal;
+}
+
+.tiq-markdown li {
+  margin: 0.25rem 0;
+  line-height: 1.58;
+  color: #1e293b;
+}
+
+.tiq-markdown li > ul,
+.tiq-markdown li > ol {
+  margin: 0.25rem 0;
+}
+
+.tiq-markdown blockquote {
+  margin: 0.7rem 0;
+  border-left: 3px solid #3563f6;
+  background-color: #f5f7fc;
+  padding: 0.5rem 0.85rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: #334155;
+}
+
+.tiq-markdown hr {
+  margin: 0.9rem 0;
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+}
+
+.tiq-markdown pre code {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  white-space: pre;
+}
+
+.tiq-markdown tbody tr:nth-child(even) {
+  background-color: #f8fafc;
+}
+
+.tiq-markdown-study h2 {
+  border-bottom-color: #e9d5ff;
+  color: #2b1b5e;
+}
+
+.tiq-markdown-study h3 {
+  color: #4c1d95;
+}
+
+.tiq-markdown-study blockquote {
+  border-left-color: #7c3aed;
+  background-color: #f5f3ff;
+  color: #3b2182;
+}
+
+.tiq-markdown-study tbody tr:nth-child(even) {
+  background-color: #faf8ff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
