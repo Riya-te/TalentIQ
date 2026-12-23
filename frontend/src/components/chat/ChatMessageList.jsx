@@ -30,34 +30,30 @@ function MessageBubble({
     <div className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}>
       {!isUser && (
         <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${
-            isStudy
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${isStudy
               ? 'bg-gradient-to-br from-[#7C3AED] to-[#3B2182]'
               : 'bg-gradient-to-br from-[#3563F6] to-[#14234A]'
-          }`}
+            }`}
         >
           <Bot className="h-4 w-4" />
         </div>
       )}
 
       <div
-        className={`min-w-0 space-y-1.5 ${
-          isUser ? 'max-w-[88%] sm:max-w-[75%]' : 'max-w-[92%] sm:max-w-[84%]'
-        }`}
+        className={`min-w-0 space-y-1.5 ${isUser ? 'max-w-[88%] sm:max-w-[75%]' : 'max-w-[92%] sm:max-w-[84%]'
+          }`}
       >
         {isUser ? (
           <div
-            className={`whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-4 py-3 text-sm leading-6 text-white shadow-2xs ${
-              isStudy ? 'bg-[#6D28D9]' : 'bg-[#3563F6]'
-            }`}
+            className={`whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-4 py-3 text-sm leading-6 text-white shadow-2xs ${isStudy ? 'bg-[#6D28D9]' : 'bg-[#3563F6]'
+              }`}
           >
             {message.content}
           </div>
         ) : (
           <div
-            className={`min-w-0 overflow-hidden rounded-2xl rounded-bl-md border bg-white px-4 py-3.5 text-sm leading-6 text-[#0B1020] shadow-2xs sm:px-5 ${
-              isStudy ? 'border-[#DDD6FE]' : 'border-slate-200/90'
-            }`}
+            className={`min-w-0 overflow-hidden rounded-2xl rounded-bl-md border bg-white px-4 py-3.5 text-sm leading-6 text-[#0B1020] shadow-2xs sm:px-5 ${isStudy ? 'border-[#DDD6FE]' : 'border-slate-200/90'
+              }`}
           >
             <MarkdownContent content={message.content} mode={mode} />
           </div>
@@ -100,9 +96,8 @@ function MessageBubble({
 
       {isUser && (
         <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-semibold text-white ${
-            isStudy ? 'bg-[#2B1B5E]' : 'bg-[#0B1020]'
-          }`}
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-semibold text-white ${isStudy ? 'bg-[#2B1B5E]' : 'bg-[#0B1020]'
+            }`}
         >
           {userInitials}
         </div>
@@ -151,33 +146,28 @@ export function ChatMessageList({
       {sending && (
         <div className="flex items-start gap-3">
           <div
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${
-              isStudy
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${isStudy
                 ? 'bg-gradient-to-br from-[#7C3AED] to-[#3B2182]'
                 : 'bg-gradient-to-br from-[#3563F6] to-[#14234A]'
-            }`}
+              }`}
           >
             <Sparkles className="h-4 w-4 animate-pulse" />
           </div>
           <div
-            className={`inline-flex items-center gap-1.5 rounded-2xl rounded-bl-md border bg-white px-4 py-3.5 shadow-2xs ${
-              isStudy ? 'border-[#DDD6FE]' : 'border-slate-200'
-            }`}
+            className={`inline-flex items-center gap-1.5 rounded-2xl rounded-bl-md border bg-white px-4 py-3.5 shadow-2xs ${isStudy ? 'border-[#DDD6FE]' : 'border-slate-200'
+              }`}
           >
             <span
-              className={`h-2 w-2 animate-bounce rounded-full [animation-delay:-0.25s] ${
-                isStudy ? 'bg-[#6D28D9]' : 'bg-[#3563F6]'
-              }`}
+              className={`h-2 w-2 animate-bounce rounded-full [animation-delay:-0.25s] ${isStudy ? 'bg-[#6D28D9]' : 'bg-[#3563F6]'
+                }`}
             />
             <span
-              className={`h-2 w-2 animate-bounce rounded-full [animation-delay:-0.12s] ${
-                isStudy ? 'bg-[#8B5CF6]' : 'bg-[#6D6BFF]'
-              }`}
+              className={`h-2 w-2 animate-bounce rounded-full [animation-delay:-0.12s] ${isStudy ? 'bg-[#8B5CF6]' : 'bg-[#6D6BFF]'
+                }`}
             />
             <span
-              className={`h-2 w-2 animate-bounce rounded-full ${
-                isStudy ? 'bg-[#C4B5FD]' : 'bg-[#A7A5FF]'
-              }`}
+              className={`h-2 w-2 animate-bounce rounded-full ${isStudy ? 'bg-[#C4B5FD]' : 'bg-[#A7A5FF]'
+                }`}
             />
             <span className="ml-2 text-xs font-medium text-slate-500">Thinking…</span>
           </div>
