@@ -9,7 +9,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
-  variant = 'Danger',
+  variant = 'danger',
   isLoading = false,
 }) {
   return (
