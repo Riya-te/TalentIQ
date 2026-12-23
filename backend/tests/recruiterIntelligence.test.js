@@ -157,6 +157,13 @@ jest.mock("../src/models/ResumeAnalysis", () => ({
     }
 }));
 
+jest.mock("../src/models/Notification", () => ({
+    ...jest.requireActual("../src/models/Notification"),
+    Notification: {
+        create: jest.fn(async (data) => ({ _id: mockNewOid(), ...data, toJSON: () => data }))
+    }
+}));
+
 const request = require("supertest");
 const app = require("../src/app");
 const { signAccessToken } = require("../src/utils/tokens");

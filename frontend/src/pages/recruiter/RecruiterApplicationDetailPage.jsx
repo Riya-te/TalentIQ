@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, FileText, Lock, User } from 'lucide-react';
+import { ArrowLeft, Cpu, Download, FileText, Lock, Sparkles, User } from 'lucide-react';
 import { applicationsService } from '../../services/applications.service';
+import { recruiterIntelligenceService } from '../../services/recruiterIntelligence.service';
 import { resumesService } from '../../services/resumes.service';
 import { extractErrorMessage } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -30,6 +31,7 @@ export function RecruiterApplicationDetailPage() {
   const [notes, setNotes] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [matchInsight, setMatchInsight] = useState(null);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -40,6 +42,21 @@ export function RecruiterApplicationDetailPage() {
       setNotes(data.recruiterNotes || '');
       const allowed = RECRUITER_APPLICATION_TRANSITIONS[data.status] || [];
       setNextStatus(allowed[0] || '');
+
+      const jobObjId = data?.jobId && typeof data.jobId === 'object' ? data.jobId._id : data?.jobId;
+      if (jobObjId) {
+        recruiterIntelligenceService
+          .rankJobCandidates(jobObjId)
+          .then((rankRes) => {
+            const match = (rankRes?.candidates || []).find(
+              (c) => String(c.applicationId) === String(applicationId)
+            );
+            setMatchInsight(match || null);
+          })
+          .catch(() => {
+            setMatchInsight(null);
+          });
+      }
     } catch (err) {
       setError(extractErrorMessage(err, 'Application not found.'));
     } finally {
@@ -76,7 +93,7 @@ export function RecruiterApplicationDetailPage() {
       setStatusNote('');
       const allowed = RECRUITER_APPLICATION_TRANSITIONS[updated.status] || [];
       setNextStatus(allowed[0] || '');
-      toast.success(`Application moved to "${updated.status}".`);
+      toast.success(`Application moved to "${formatApplicationStatus(updated.status)}".`);
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Unable to update status.'));
     } finally {
@@ -162,6 +179,109 @@ export function RecruiterApplicationDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {matchInsight && (
+            <Card>
+              <CardHeader
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-[#3563F6]" />
+                    Candidate Matching Summary
+                  </span>
+                }
+                action={
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      matchInsight.lexicalAnalysis?.matcherSource === 'ml_service_tfidf'
+                        ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                        : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
+                    }`}
+                  >
+                    <Cpu className="h-3 w-3" />
+                    {matchInsight.lexicalAnalysis?.matcherSource === 'ml_service_tfidf'
+                      ? 'FastAPI ML Service'
+                      : 'Rule-based Fallback'}
+                  </span>
+                }
+              />
+              <CardBody className="space-y-4">
+                <div className="grid gap-3 rounded-xl border border-slate-200/80 bg-[#F5F7FC] p-3.5 sm:grid-cols-4">
+                  <div>
+                    <p className="text-[11px] text-slate-500">Skill Coverage</p>
+                    <p className="mt-1 text-lg font-bold text-[#0B1020] tabular-nums">
+                      {matchInsight.matching?.skillCoverageScore != null
+                        ? `${matchInsight.matching.skillCoverageScore}%`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">Required</p>
+                    <p className="mt-1 text-sm font-semibold text-[#0B1020] tabular-nums">
+                      {matchInsight.matching?.requiredCoverage?.matched ?? 0}/
+                      {matchInsight.matching?.requiredCoverage?.total ?? 0} (
+                      {matchInsight.matching?.requiredCoverage?.percentage ?? 0}%)
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">Preferred</p>
+                    <p className="mt-1 text-sm font-semibold text-[#0B1020] tabular-nums">
+                      {matchInsight.matching?.preferredCoverage?.matched ?? 0}/
+                      {matchInsight.matching?.preferredCoverage?.total ?? 0} (
+                      {matchInsight.matching?.preferredCoverage?.percentage ?? 0}%)
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">TF-IDF (uncalibrated)</p>
+                    <p className="mt-1 text-lg font-bold text-[#0B1020] tabular-nums">
+                      {typeof matchInsight.lexicalAnalysis?.lexicalSimilarity === 'number'
+                        ? matchInsight.lexicalAnalysis.lexicalSimilarity.toFixed(4)
+                        : '—'}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="mb-1 text-[11px] font-semibold text-emerald-700">
+                      Matched Skills ({matchInsight.matching?.matchedSkills?.length ?? 0})
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      {(matchInsight.matching?.matchedSkills || []).length === 0 ? (
+                        <span className="text-xs text-slate-400">None detected</span>
+                      ) : (
+                        matchInsight.matching.matchedSkills.map((m) => (
+                          <span
+                            key={`${m.type}-${m.skill}`}
+                            className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-200"
+                          >
+                            {m.skill}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-1 text-[11px] font-semibold text-rose-700">
+                      Missing Required ({matchInsight.matching?.missingRequiredSkills?.length ?? 0})
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      {(matchInsight.matching?.missingRequiredSkills || []).length === 0 ? (
+                        <span className="text-xs text-emerald-600">All required matched</span>
+                      ) : (
+                        matchInsight.matching.missingRequiredSkills.map((s) => (
+                          <span
+                            key={s}
+                            className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 ring-1 ring-rose-200"
+                          >
+                            {s}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+          )}
+
           <Card>
             <CardHeader title="Cover Letter" />
             <CardBody>

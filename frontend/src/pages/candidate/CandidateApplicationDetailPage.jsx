@@ -73,6 +73,10 @@ export function CandidateApplicationDetailPage() {
   if (error || !application) return <ErrorState message={error} onRetry={loadDetail} />;
 
   const job = application.jobId && typeof application.jobId === 'object' ? application.jobId : null;
+  const org =
+    application.organizationId && typeof application.organizationId === 'object'
+      ? application.organizationId
+      : null;
   const resume =
     application.resumeId && typeof application.resumeId === 'object' ? application.resumeId : null;
   const canWithdraw = WITHDRAWABLE_STATUSES.includes(application.status);
@@ -96,6 +100,7 @@ export function CandidateApplicationDetailPage() {
             <StatusBadge status={application.status} type="application" />
           </div>
           <p className="mt-1 text-sm text-slate-500">
+            {org?.name ? <span className="font-medium text-slate-700">{org.name} · </span> : null}
             Applied {formatDateTime(application.appliedAt)}
             {job?.location ? ` · ${job.location}` : ''}
           </p>

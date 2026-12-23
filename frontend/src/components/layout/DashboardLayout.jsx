@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../ui/BrandLogo';
+import { NotificationBell } from '../notifications/NotificationBell';
 import { useAuth } from '../../context/AuthContext';
 import { getInitials } from '../../utils/formatters';
 
@@ -178,8 +179,10 @@ export function DashboardLayout() {
             </Link>
           </div>
 
-          <div className="relative">
-            <button
+          <div className="flex items-center gap-2.5">
+            {role === 'candidate' && <NotificationBell />}
+            <div className="relative">
+              <button
               type="button"
               onClick={() => setUserMenuOpen((prev) => !prev)}
               className="flex items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-1.5 text-left transition-colors hover:border-slate-200 hover:bg-slate-50"
@@ -223,6 +226,7 @@ export function DashboardLayout() {
                 </div>
               </>
             )}
+            </div>
           </div>
         </header>
 

@@ -257,6 +257,13 @@ jest.mock("../src/models/Organization", () => ({
     }
 }));
 
+jest.mock("../src/models/Notification", () => ({
+    ...jest.requireActual("../src/models/Notification"),
+    Notification: {
+        create: jest.fn(async (data) => ({ _id: mockNewOid(), ...data, toJSON: () => data }))
+    }
+}));
+
 jest.mock("../src/models/User", () => ({
     USER_ROLES: ["admin", "recruiter", "candidate"],
     USER_STATUSES: ["active", "suspended", "inactive"],
@@ -294,6 +301,7 @@ jest.mock("../src/models/Job", () => ({
         findOne: jest.fn((q) =>
             mockMakeQuery([...mockStore.jobs.values()].find((d) => mockMatchesQuery(d, q)) || null, mockStore.jobs)
         ),
+        findById: jest.fn((id) => mockMakeQuery(mockStore.jobs.get(String(id)) || null, mockStore.jobs)),
         findById: jest.fn((id) => mockMakeQuery(mockStore.jobs.get(String(id)) || null, mockStore.jobs)),
         countDocuments: jest.fn(async (q) => [...mockStore.jobs.values()].filter((d) => mockMatchesQuery(d, q)).length),
         findOneAndUpdate: jest.fn((q, update) => {

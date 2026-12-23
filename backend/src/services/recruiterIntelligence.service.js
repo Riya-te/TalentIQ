@@ -596,8 +596,8 @@ async function getRecruiterAnalytics(actor) {
             .sort({ createdAt: -1 })
             .lean(),
         Application.find({ organizationId })
-            .select("_id jobId status appliedAt")
-            .sort({ appliedAt: -1 })
+            .select("_id jobId status appliedAt updatedAt")
+            .sort({ updatedAt: -1, appliedAt: -1 })
             .lean()
     ]);
 
@@ -645,6 +645,18 @@ async function getRecruiterAnalytics(actor) {
     const activeNonWithdrawn = totalApplications - byStatus.withdrawn;
     const rate = (num, denom) => (denom > 0 ? Math.round((num / denom) * 100) : 0);
 
+    const recentActivity = applications.slice(0, 8).map((app) => {
+        const jobInfo = jobLookup.get(String(app.jobId));
+        return {
+            applicationId: String(app._id),
+            jobId: String(app.jobId),
+            jobTitle: jobInfo?.title || "Job Listing",
+            status: app.status,
+            appliedAt: app.appliedAt,
+            updatedAt: app.updatedAt || app.appliedAt
+        };
+    });
+
     return {
         jobs: jobStats,
         applications: {
@@ -668,7 +680,8 @@ async function getRecruiterAnalytics(actor) {
                 selectionRate: rate(byStatus.hired, activeNonWithdrawn)
             }
         },
-        jobBreakdown: Array.from(jobLookup.values()).sort((a, b) => b.applicants - a.applicants)
+        jobBreakdown: Array.from(jobLookup.values()).sort((a, b) => b.applicants - a.applicants),
+        recentActivity
     };
 }
 

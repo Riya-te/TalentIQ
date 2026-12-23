@@ -35,11 +35,11 @@ export const JOB_STATUS_TRANSITIONS = {
 };
 
 export const APPLICATION_STATUS_OPTIONS = [
-  { value: 'submitted', label: 'Submitted' },
+  { value: 'submitted', label: 'Applied' },
   { value: 'under_review', label: 'Under Review' },
   { value: 'shortlisted', label: 'Shortlisted' },
   { value: 'interview', label: 'Interview' },
-  { value: 'hired', label: 'Hired' },
+  { value: 'hired', label: 'Selected' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'withdrawn', label: 'Withdrawn' },
 ];

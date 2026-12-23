@@ -113,6 +113,7 @@ export function CandidateApplicationsPage() {
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Job</th>
+                  <th className="px-5 py-3">Company</th>
                   <th className="px-5 py-3">Location</th>
                   <th className="px-5 py-3">Applied</th>
                   <th className="px-5 py-3">Status</th>
@@ -122,6 +123,10 @@ export function CandidateApplicationsPage() {
               <tbody className="divide-y divide-slate-100">
                 {apps.map((app) => {
                   const job = app.jobId && typeof app.jobId === 'object' ? app.jobId : null;
+                  const org =
+                    app.organizationId && typeof app.organizationId === 'object'
+                      ? app.organizationId
+                      : null;
                   const canWithdraw = WITHDRAWABLE_STATUSES.includes(app.status);
                   return (
                     <tr key={app._id} className="hover:bg-slate-50/70">
@@ -130,6 +135,7 @@ export function CandidateApplicationsPage() {
                           {job?.title || 'Job Listing'}
                         </Link>
                       </td>
+                      <td className="px-5 py-3.5 text-slate-600">{org?.name || '—'}</td>
                       <td className="px-5 py-3.5 text-slate-600">{job?.location || '—'}</td>
                       <td className="px-5 py-3.5 text-slate-600 tabular-nums">
                         {formatDate(app.appliedAt)}
@@ -139,6 +145,11 @@ export function CandidateApplicationsPage() {
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="inline-flex items-center gap-2">
+                          {job?._id && (
+                            <Link to={`/jobs/${job._id}`}>
+                              <Button variant="ghost" size="sm">Job</Button>
+                            </Link>
+                          )}
                           <Link to={`/candidate/applications/${app._id}`}>
                             <Button variant="secondary" size="sm">View</Button>
                           </Link>

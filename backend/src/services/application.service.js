@@ -1,7 +1,10 @@
 const mongoose = require("mongoose");
 const { Application, ACTIVE_APPLICATION_STATUSES } = require("../models/Application");
 const { Job } = require("../models/Job");
+const { Organization } = require("../models/Organization");
 const { Resume } = require("../models/Resume");
+const { createApplicationStatusNotification } = require("./notification.service");
+const logger = require("../config/logger");
 const AppError = require("../utils/AppError");
 const { scopeToOrganization } = require("../utils/tenant");
 const { parsePagination } = require("../utils/pagination");
@@ -123,6 +126,7 @@ async function listMyApplications(actor, query = {}) {
     const [items, total] = await Promise.all([
         Application.find(filter)
             .populate("jobId", "title slug location employmentType workplaceType status applicationDeadline organizationId")
+            .populate("organizationId", "name")
             .populate("resumeId")
             .sort(sort)
             .skip(skip)
@@ -171,6 +175,7 @@ async function getApplicationById(actor, applicationId) {
             candidateId: actor._id
         })
             .populate("jobId", "title slug location employmentType workplaceType status applicationDeadline organizationId")
+            .populate("organizationId", "name")
             .populate("resumeId");
 
         if (!application) {
@@ -244,6 +249,14 @@ async function updateApplicationStatus(actor, applicationId, { status, note = ""
     }
 
     const previousStatus = application.status;
+    if (status === previousStatus) {
+        throw AppError.badRequest(
+            `Application is already in "${status}" status`,
+            undefined,
+            "INVALID_STATUS_TRANSITION"
+        );
+    }
+
     application.status = status;
     application.statusHistory.push({
         actor: actor._id,
@@ -254,6 +267,30 @@ async function updateApplicationStatus(actor, applicationId, { status, note = ""
         changedAt: new Date()
     });
     await application.save();
+
+    // Persist candidate notification strictly for actual status transitions.
+    // Never include private recruiterNotes in notification payloads.
+    try {
+        const [jobDoc, orgDoc] = await Promise.all([
+            Job.findById(application.jobId).select("title").lean(),
+            Organization.findById(application.organizationId).select("name").lean()
+        ]);
+        await createApplicationStatusNotification({
+            recipientId: application.candidateId,
+            organizationId: application.organizationId,
+            applicationId: application._id,
+            jobTitle: jobDoc?.title || "your job application",
+            organizationName: orgDoc?.name || "",
+            previousStatus,
+            newStatus: status,
+            historyCount: application.statusHistory.length
+        });
+    } catch (err) {
+        logger.warn("Failed to create application status notification", {
+            applicationId: String(application._id),
+            error: err?.message || "unknown"
+        });
+    }
 
     return application;
 }
