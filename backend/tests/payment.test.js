@@ -507,4 +507,70 @@ describe("Razorpay Test Mode Payments & Subscriptions", () => {
         expect(staleFail.status).toBe(200);
         expect((await getUserSubscription(candA._id)).isPremium).toBe(true);
     });
+
+    test("returns isolated payment history including both verified and failed records without leaking secrets or another user's payments", async () => {
+        mockOrdersCreate
+            .mockResolvedValueOnce({ id: "order_hist_ok", amount: 19900, currency: "INR" })
+            .mockResolvedValueOnce({ id: "order_hist_fail", amount: 19900, currency: "INR" })
+            .mockResolvedValueOnce({ id: "order_hist_other", amount: 19900, currency: "INR" });
+
+        // Successful verified payment for Candidate A
+        await request(app)
+            .post("/api/v1/payments/create-order")
+            .set("Authorization", `Bearer ${tokenA}`)
+            .send({ planId: "premium_monthly" })
+            .expect(201);
+        await request(app)
+            .post("/api/v1/payments/verify")
+            .set("Authorization", `Bearer ${tokenA}`)
+            .send({
+                razorpay_order_id: "order_hist_ok",
+                razorpay_payment_id: "pay_hist_ok",
+                razorpay_signature: signCheckout("order_hist_ok", "pay_hist_ok")
+            })
+            .expect(200);
+
+        // Failed payment for Candidate A
+        await request(app)
+            .post("/api/v1/payments/create-order")
+            .set("Authorization", `Bearer ${tokenA}`)
+            .send({ planId: "premium_monthly" })
+            .expect(201);
+        await request(app)
+            .post("/api/v1/payments/failure")
+            .set("Authorization", `Bearer ${tokenA}`)
+            .send({ razorpay_order_id: "order_hist_fail", reason: "Card declined" })
+            .expect(200);
+
+        // Separate payment for Candidate B (must not appear in Candidate A's history)
+        await request(app)
+            .post("/api/v1/payments/create-order")
+            .set("Authorization", `Bearer ${tokenB}`)
+            .send({ planId: "premium_monthly" })
+            .expect(201);
+
+        const histA = await request(app)
+            .get("/api/v1/payments/plans")
+            .set("Authorization", `Bearer ${tokenA}`);
+
+        expect(histA.status).toBe(200);
+        expect(histA.body.data.subscription.isPremium).toBe(true);
+        const statuses = histA.body.data.payments.map((p) => p.status).sort();
+        expect(statuses).toEqual(["failed", "verified"]);
+        const serialized = JSON.stringify(histA.body);
+        expect(serialized).toContain("order_hist_ok");
+        expect(serialized).toContain("order_hist_fail");
+        expect(serialized).toContain("Card declined");
+        expect(serialized).not.toContain("order_hist_other");
+        expect(serialized).not.toContain("razorpaySignature");
+        expect(serialized).not.toContain("processedWebhookEventIds");
+
+        // Candidate B's history only contains Candidate B's pending order and stays Free
+        const histB = await request(app)
+            .get("/api/v1/payments/plans")
+            .set("Authorization", `Bearer ${tokenB}`);
+        expect(histB.body.data.subscription.isPremium).toBe(false);
+        expect(histB.body.data.payments).toHaveLength(1);
+        expect(histB.body.data.payments[0].razorpayOrderId).toBe("order_hist_other");
+    });
 });
