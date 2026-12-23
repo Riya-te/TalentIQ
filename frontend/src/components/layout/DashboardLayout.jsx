@@ -80,10 +80,9 @@ export function DashboardLayout() {
             to={item.to}
             onClick={onNavigate}
             className={({ isActive }) =>
-              `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
-                isActive
-                  ? 'bg-[#3563F6] text-white shadow-[0_8px_22px_-10px_rgba(53,99,246,0.9)]'
-                  : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
+              `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${isActive
+                ? 'bg-[#3563F6] text-white shadow-[0_8px_22px_-10px_rgba(53,99,246,0.9)]'
+                : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
               }`
             }
           >
