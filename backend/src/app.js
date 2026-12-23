@@ -7,6 +7,7 @@ const parseCookies = require("./middleware/cookies");
 const { createApiLimiter } = require("./middleware/rateLimiter");
 const notFound = require("./middleware/notFound");
 const errorHandler = require("./middleware/errorHandler");
+const paymentController = require("./controllers/payment.controller");
 const healthRoutes = require("./routes/health.routes");
 const apiV1Routes = require("./routes/index");
 
@@ -24,11 +25,6 @@ app.use(
     })
 );
 
-// Body & cookie parsing with conservative size limits (file uploads use Multer separately)
-app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true, limit: "1mb" }));
-app.use(parseCookies);
-
 // Rate limiting on API routes (skip lightweight liveness/readiness probes, with or without trailing slash)
 const apiLimiter = createApiLimiter();
 app.use("/api", (req, res, next) => {
@@ -38,6 +34,18 @@ app.use("/api", (req, res, next) => {
     }
     return apiLimiter(req, res, next);
 });
+
+// Razorpay webhook MUST receive raw unmodified request bytes before express.json()
+app.post(
+    "/api/v1/payments/webhook",
+    express.raw({ type: "application/json", limit: "1mb" }),
+    paymentController.handleWebhook
+);
+
+// Body & cookie parsing with conservative size limits (file uploads use Multer separately)
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+app.use(parseCookies);
 
 // Routes
 app.use("/api/health", healthRoutes);

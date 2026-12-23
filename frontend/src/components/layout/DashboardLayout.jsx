@@ -4,6 +4,7 @@ import {
   Briefcase,
   Building2,
   ChevronDown,
+  Crown,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -31,6 +32,7 @@ const NAV_BY_ROLE = {
     { to: '/candidate/companion', label: 'AI Companion', icon: MessageSquare },
     { to: '/candidate/jobs', label: 'Find Jobs', icon: Search },
     { to: '/candidate/applications', label: 'Applications', icon: Briefcase },
+    { to: '/candidate/premium', label: 'Premium Plan', icon: Crown },
     { to: '/candidate/settings', label: 'Settings', icon: Settings },
   ],
   recruiter: [

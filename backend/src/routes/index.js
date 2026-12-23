@@ -11,6 +11,7 @@ const chatRoutes = require("./chat.routes");
 const studyPlannerRoutes = require("./studyPlanner.routes");
 const recruiterIntelligenceRoutes = require("./recruiterIntelligence.routes");
 const notificationRoutes = require("./notification.routes");
+const paymentRoutes = require("./payment.routes");
 
 const router = express.Router();
 
@@ -35,6 +36,7 @@ router.use("/chat", chatRoutes);
 router.use("/study-planner", studyPlannerRoutes);
 router.use("/recruiter/intelligence", recruiterIntelligenceRoutes);
 router.use("/notifications", notificationRoutes);
+router.use("/payments", paymentRoutes);
 
 // Additional feature routers (interviews, analytics, assistant)
 // will be mounted here in Phases 4–8.

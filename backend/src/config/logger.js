@@ -32,6 +32,12 @@ const REDACTED_KEYS = new Set([
     "x-internal-api-key",
     "youtube_api_key",
     "youtubeapikey",
+    "razorpay_key_secret",
+    "razorpaykeysecret",
+    "razorpay_webhook_secret",
+    "razorpaywebhooksecret",
+    "razorpay_signature",
+    "x-razorpay-signature",
     "mongodb_uri",
     "mongodburi"
 ]);

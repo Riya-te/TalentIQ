@@ -42,6 +42,9 @@ const envSchema = z.object({
     LLM_TIMEOUT_MS: z.coerce.number().int().min(2000).max(60000).default(25000),
     YOUTUBE_API_KEY: optionalNonEmptyString,
     YOUTUBE_CACHE_TTL_MS: z.coerce.number().int().positive().default(6 * 60 * 60 * 1000),
+    RAZORPAY_KEY_ID: optionalNonEmptyString,
+    RAZORPAY_KEY_SECRET: optionalNonEmptyString,
+    RAZORPAY_WEBHOOK_SECRET: optionalNonEmptyString,
     STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
     UPLOAD_DIR: z.string().trim().default("uploads"),
     MAX_UPLOAD_MB: z.coerce.number().positive().max(25).default(5),
@@ -64,6 +67,14 @@ const envSchema = z.object({
                 message: "JWT_REFRESH_SECRET must be at least 32 characters in production"
             });
         }
+    }
+
+    if (Boolean(data.RAZORPAY_KEY_ID) !== Boolean(data.RAZORPAY_KEY_SECRET)) {
+        ctx.addIssue({
+            code: "custom",
+            path: [data.RAZORPAY_KEY_ID ? "RAZORPAY_KEY_SECRET" : "RAZORPAY_KEY_ID"],
+            message: "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured together"
+        });
     }
 });
 
