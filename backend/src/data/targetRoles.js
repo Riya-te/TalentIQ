@@ -79,7 +79,7 @@ const TARGET_ROLES = [
     {
         key: "devops-engineer",
         title: "DevOps Engineer",
-        category: "Cloud & Infrastructure",
+        category: "Cloud & Infrastructures",
         description: "Automating builds, deployments, containers, cloud infrastructure, and production observability.",
         requiredSkills: ["Linux", "Git", "Docker", "CI/CD", "AWS", "Bash", "Networking"],
         preferredSkills: ["Jenkins", "Kubernetes", "Terraform", "Ansible", "Prometheus", "Grafana", "Nginx", "Python"]
