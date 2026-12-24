@@ -130,4 +130,54 @@ npm install
 npm run dev      # starts Express server on PORT (default 5000)
 npm test         # runs all Jest + Supertest suites
 npm test -- --detectOpenHandles
-`````
+```
+
+---
+
+## Running with Docker Compose
+
+All three services run as **non-root containers** on a shared internal bridge network (`talentiq_net`):
+
+| Service | Container | Host Port | Container Port | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **`frontend`** | `talentiq-frontend` | `5173` | `8080` | Multi-stage Vite build served by `nginx-unprivileged` with SPA fallback |
+| **`backend`** | `talentiq-backend` | `5000` | `5000` | Express 5 API connected to MongoDB Atlas; uploads persisted in `talentiq_uploads` volume |
+| **`ml-service`** | `talentiq-ml-service` | *(internal only)* | `8000` | FastAPI + OCR (`tesseract-ocr`, `poppler-utils`); reachable only at `http://ml-service:8000` inside Docker |
+
+### Prerequisites
+1. Start **Docker Desktop**.
+2. Ensure **`backend/.env`** exists with valid `MONGODB_URI`, `JWT_SECRET` (`>= 32` chars in production), `JWT_REFRESH_SECRET` (`>= 32` chars in production), `CLIENT_URL=http://localhost:5173`, `ML_SERVICE_API_KEY`, and any optional Gemini / YouTube / Razorpay Test Mode keys.
+3. Ensure **`ml-service/.env`** exists (copy from `ml-service/.env.example`) and set `INTERNAL_API_KEY` to the **exact same value** as `ML_SERVICE_API_KEY` in `backend/.env` (required because `ml-service` fails closed in production mode).
+
+> Secrets are never baked into Dockerfiles or images; `.env` files are excluded via `.dockerignore`.
+
+### Commands
+
+```powershell
+# Validate Compose configuration
+docker compose config
+
+# Build all images and start the stack
+docker compose up --build -d
+
+# Check container status & health
+docker compose ps
+
+# Follow logs (or a single service)
+docker compose logs -f
+docker compose logs -f backend ml-service
+
+# Stop containers (keeps talentiq_uploads volume intact)
+docker compose down
+```
+
+### Verification Endpoints
+- **Frontend:** `http://localhost:5173`
+- **Backend liveness:** `http://localhost:5000/api/health`
+- **Backend readiness (MongoDB Atlas + ML/AI status):** `http://localhost:5000/api/health/ready`
+- **ML service health (internal check):** `docker compose exec ml-service python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health').read().decode())"`
+
+### Browser API URL & CORS
+- Because React runs in the **host browser**, `frontend` builds with `VITE_API_BASE_URL=http://localhost:5000/api/v1` (not `http://backend:5000/api/v1`).
+- Backend-to-ML traffic uses Docker DNS (`ML_SERVICE_URL=http://ml-service:8000`).
+- `CLIENT_URL=http://localhost:5173` stays aligned with the frontend host port so CORS credentials and refresh-token CSRF origin checks work cleanly.``

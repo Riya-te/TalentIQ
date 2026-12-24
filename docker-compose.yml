@@ -1,0 +1,99 @@
+services:
+  ml-service:
+    build:
+      context: .
+      dockerfile: ml-service/Dockerfile
+    container_name: talentiq-ml-service
+    restart: unless-stopped
+    env_file:
+      - path: ./ml-service/.env
+        required: false
+    environment:
+      APP_ENV: production
+      PORT: "8000"
+      SKILL_TAXONOMY_PATH: /app/shared/skill_taxonomy.json
+    # Internal-only: accessible only inside the talentiq_net Docker network
+    expose:
+      - "8000"
+    networks:
+      - talentiq_net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: talentiq-backend
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: true
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      # Internal Docker DNS name for backend-to-ML communication
+      ML_SERVICE_URL: http://ml-service:8000
+      SKILL_TAXONOMY_PATH: /app/shared/skill_taxonomy.json
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "5000:5000"
+    volumes:
+      - talentiq_uploads:/app/uploads
+    depends_on:
+      ml-service:
+        condition: service_healthy
+    networks:
+      - talentiq_net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        # Browser-reachable URL (runs on user's host browser, not inside Docker DNS)
+        VITE_API_BASE_URL: http://localhost:5000/api/v1
+    container_name: talentiq-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - talentiq_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  talentiq_net:
+    driver: bridge
+
+volumes:
+  talentiq_uploads:
