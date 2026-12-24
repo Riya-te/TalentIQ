@@ -41,7 +41,7 @@ export function HeroSection() {
 
             <p className="mt-5 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">
               TalentIQ brings candidates and hiring teams together through structured recruitment
-              workflows, secure resume management and intelligent candidate insights .
+              workflows, secure resume management and intelligent candidates insights .
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
