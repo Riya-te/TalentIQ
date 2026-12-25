@@ -265,9 +265,16 @@ export function CandidatePremiumPage() {
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <span>
-            Razorpay Test Mode keys are not configured on the backend server. Add{' '}
-            <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> to{' '}
-            <code>backend/.env</code> and restart the server.
+            {data?.liveModeBlocked
+              ? 'Live Razorpay payments are disabled in this demo. Configure Test Mode keys (rzp_test_) in your server environment to enable checkout.'
+              : (
+                <>
+                  Razorpay Test Mode keys are not configured in the server environment. Add{' '}
+                  <code>RAZORPAY_KEY_ID</code> (<code>rzp_test_...</code>) and{' '}
+                  <code>RAZORPAY_KEY_SECRET</code> in Vercel Environment Variables (or{' '}
+                  <code>backend/.env</code> locally). Existing verified payment history remains intact.
+                </>
+              )}
           </span>
         </div>
       )}

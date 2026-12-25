@@ -5,6 +5,7 @@ const {
     getRazorpayCredentials,
     getRazorpayClient,
     isRazorpayConfigured,
+    isTestModeConfigured,
     isWebhookConfigured
 } = require("../config/razorpay");
 const AppError = require("../utils/AppError");
@@ -113,8 +114,9 @@ async function getPlansAndSubscription(actor) {
         plans: listPublicPlans(),
         subscription,
         payments: history.map((doc) => (typeof doc.toJSON === "function" ? doc.toJSON() : doc)),
-        razorpayConfigured: isRazorpayConfigured(),
-        testMode: String(getRazorpayCredentials().keyId).startsWith("rzp_test_")
+        razorpayConfigured: isTestModeConfigured(),
+        testMode: isTestModeConfigured(),
+        liveModeBlocked: isRazorpayConfigured() && !isTestModeConfigured()
     };
 }
 
@@ -132,8 +134,15 @@ async function createOrder(actor, { planId }) {
     const { keyId } = getRazorpayCredentials();
     if (!razorpay || !keyId) {
         throw AppError.serviceUnavailable(
-            "Razorpay Test Mode credentials are not configured on the server.",
+            "Razorpay Test Mode credentials are not configured in the server environment.",
             "RAZORPAY_NOT_CONFIGURED"
+        );
+    }
+
+    if (!keyId.startsWith("rzp_test_")) {
+        throw AppError.serviceUnavailable(
+            "Live Razorpay payments are disabled in this demo project. Please configure Razorpay Test Mode keys (rzp_test_).",
+            "RAZORPAY_LIVE_MODE_DISABLED"
         );
     }
 

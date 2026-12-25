@@ -15,6 +15,11 @@ function isRazorpayConfigured() {
     return Boolean(keyId && keySecret);
 }
 
+function isTestModeConfigured() {
+    const { keyId, keySecret } = getRazorpayCredentials();
+    return Boolean(keyId.startsWith("rzp_test_") && keySecret);
+}
+
 function isWebhookConfigured() {
     const { webhookSecret } = getRazorpayCredentials();
     return Boolean(webhookSecret);
@@ -46,6 +51,7 @@ function resetRazorpayClient() {
 module.exports = {
     getRazorpayCredentials,
     isRazorpayConfigured,
+    isTestModeConfigured,
     isWebhookConfigured,
     getRazorpayClient,
     resetRazorpayClient

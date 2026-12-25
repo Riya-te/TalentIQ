@@ -160,7 +160,8 @@ describe("Health and routing foundation", () => {
                 configured: true,
                 status: "configured",
                 provider: "gemini",
-                model: "gemini-4-hydrogen"
+                model: "gemini-4-hydrogen",
+                missing: []
             });
             expect(JSON.stringify(okRes.body)).not.toContain("test-placeholder-key-not-real");
 
@@ -168,6 +169,39 @@ describe("Health and routing foundation", () => {
             const incompleteRes = await request(app).get("/api/health/ready");
             expect(incompleteRes.body.data.dependencies.aiAssistant.configured).toBe(false);
             expect(incompleteRes.body.data.dependencies.aiAssistant.status).toBe("not_configured");
+            expect(incompleteRes.body.data.dependencies.aiAssistant.missing).toEqual(["LLM_MODEL"]);
+        } finally {
+            for (const k of keys) {
+                if (saved[k] === undefined) delete process.env[k];
+                else process.env[k] = saved[k];
+            }
+        }
+    });
+
+    test("GET /api/health/ready reports Razorpay Test Mode readiness without exposing keys", async () => {
+        const keys = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"];
+        const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+        getDBStatus.mockReturnValue({ ready: true, state: "connected" });
+
+        try {
+            delete process.env.RAZORPAY_KEY_ID;
+            delete process.env.RAZORPAY_KEY_SECRET;
+            const missingRes = await request(app).get("/api/health/ready");
+            expect(missingRes.body.data.dependencies.payments).toEqual({
+                configured: false,
+                testMode: false
+            });
+
+            process.env.RAZORPAY_KEY_ID = "rzp_test_placeholder123";
+            process.env.RAZORPAY_KEY_SECRET = "placeholder_secret_never_leak";
+            const okRes = await request(app).get("/api/health/ready");
+            expect(okRes.body.data.dependencies.payments).toEqual({
+                configured: true,
+                testMode: true
+            });
+            const serialized = JSON.stringify(okRes.body);
+            expect(serialized).not.toContain("rzp_test_placeholder123");
+            expect(serialized).not.toContain("placeholder_secret_never_leak");
         } finally {
             for (const k of keys) {
                 if (saved[k] === undefined) delete process.env[k];

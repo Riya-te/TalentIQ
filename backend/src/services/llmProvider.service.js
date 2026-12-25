@@ -3,13 +3,32 @@ const logger = require("../config/logger");
 
 const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const DEFAULT_TIMEOUT_MS = 45000;
+const MAX_TIMEOUT_MS = 60000;
+const MIN_RETRY_ATTEMPT_MS = 5000;
 const MAX_OUTPUT_TOKENS = 2048;
 const MAX_TRANSIENT_RETRIES = 2; // Up to 3 total attempts for temporary 503 UNAVAILABLE only
 const BASE_RETRY_DELAY_MS = 800;
 const VALID_THINKING_LEVELS = new Set(["LOW", "MEDIUM", "HIGH", "XHIGH"]);
 
-function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal && signal.aborted) {
+            const abortErr = new Error("Client aborted request");
+            abortErr.name = "AbortError";
+            return reject(abortErr);
+        }
+        const timer = setTimeout(() => {
+            if (signal) signal.removeEventListener("abort", onAbort);
+            resolve();
+        }, ms);
+        const onAbort = () => {
+            clearTimeout(timer);
+            const abortErr = new Error("Client aborted request");
+            abortErr.name = "AbortError";
+            reject(abortErr);
+        };
+        if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    });
 }
 
 function getRetryDelayMs(attempt) {
@@ -27,18 +46,27 @@ function getLlmConfig() {
 
     const parsedTimeout = Number(process.env.LLM_TIMEOUT_MS);
     const timeoutMs =
-        Number.isFinite(parsedTimeout) && parsedTimeout >= 2000 && parsedTimeout <= 90000
-            ? parsedTimeout
+        Number.isFinite(parsedTimeout) && parsedTimeout >= 2000
+            ? Math.min(parsedTimeout, MAX_TIMEOUT_MS)
             : DEFAULT_TIMEOUT_MS;
 
     const rawThinking = String(process.env.LLM_THINKING_LEVEL || "").trim().toUpperCase();
-    const thinkingLevel = VALID_THINKING_LEVELS.has(rawThinking)
-        ? rawThinking
-        : model === "gemini-4-hydrogen"
-            ? "LOW"
-            : "";
+    const thinkingLevel = VALID_THINKING_LEVELS.has(rawThinking) ? rawThinking : "";
 
     return { provider, apiKey, model, baseUrl, timeoutMs, thinkingLevel };
+}
+
+function getMissingConfigKeys() {
+    const { provider, apiKey, model } = getLlmConfig();
+    const missing = [];
+    if (!provider) missing.push("LLM_PROVIDER");
+    if (!apiKey) missing.push("LLM_API_KEY");
+    if (!model) missing.push("LLM_MODEL");
+    return missing;
+}
+
+function createClientCancelledError() {
+    return new AppError("Request was cancelled before completion.", 499, "CLIENT_CANCELLED");
 }
 
 function scrubSecret(text, secret) {
@@ -57,7 +85,7 @@ function isConfigured() {
  * Passes the API key via the x-goog-api-key header (never in query string or responses).
  * Does NOT silently substitute another model if the configured model is missing or unavailable.
  */
-async function callGeminiGenerateContent({ systemInstruction, messages, config }) {
+async function callGeminiGenerateContent({ systemInstruction, messages, config, signal }) {
     const { apiKey, model, baseUrl, timeoutMs } = config;
     const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
 
@@ -91,17 +119,29 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config }
     const overallDeadline = Date.now() + timeoutMs;
 
     for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt += 1) {
+        if (signal && signal.aborted) {
+            throw createClientCancelledError();
+        }
+
         const remainingMs = overallDeadline - Date.now();
         if (remainingMs <= 500) {
             throw new AppError(
-                "The AI assistant took too long to respond. Please try again.",
+                "The AI assistant took too long to respond. The configured AI model may be slow or busy right now — please try again.",
                 504,
                 "LLM_TIMEOUT"
             );
         }
 
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), remainingMs);
+        let timedOut = false;
+        const onExternalAbort = () => controller.abort();
+        if (signal) {
+            signal.addEventListener("abort", onExternalAbort, { once: true });
+        }
+        const timeout = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, remainingMs);
 
         try {
             const response = await fetch(url, {
@@ -158,7 +198,10 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config }
 
                 if (response.status === 503 || /UNAVAILABLE|OVERLOADED/i.test(apiStatus)) {
                     const delayMs = getRetryDelayMs(attempt);
-                    const hasBudget = attempt < MAX_TRANSIENT_RETRIES && (overallDeadline - Date.now()) > delayMs + 1500;
+                    const hasBudget =
+                        !(signal && signal.aborted) &&
+                        attempt < MAX_TRANSIENT_RETRIES &&
+                        (overallDeadline - Date.now()) > delayMs + MIN_RETRY_ATTEMPT_MS;
 
                     if (hasBudget) {
                         logger.warn("Gemini model temporarily overloaded; retrying with backoff", {
@@ -168,7 +211,12 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config }
                             retryInMs: delayMs
                         });
                         clearTimeout(timeout);
-                        await sleep(delayMs);
+                        if (signal) signal.removeEventListener("abort", onExternalAbort);
+                        try {
+                            await sleep(delayMs, signal);
+                        } catch {
+                            throw createClientCancelledError();
+                        }
                         continue;
                     }
 
@@ -227,10 +275,14 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config }
         } catch (err) {
             if (err instanceof AppError) throw err;
 
+            if (signal && signal.aborted && !timedOut) {
+                throw createClientCancelledError();
+            }
+
             if (err && err.name === "AbortError") {
                 logger.warn("Gemini API request timed out", { model, timeoutMs, attempt: attempt + 1 });
                 throw new AppError(
-                    "The AI assistant took too long to respond. Please try again.",
+                    "The AI assistant took too long to respond. The configured AI model may be slow or busy right now — please try again.",
                     504,
                     "LLM_TIMEOUT"
                 );
@@ -247,6 +299,7 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config }
             );
         } finally {
             clearTimeout(timeout);
+            if (signal) signal.removeEventListener("abort", onExternalAbort);
         }
     }
 }
@@ -255,12 +308,12 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config }
  * Provider-agnostic entry point so additional LLM providers can be added later
  * without changing controllers, routes, or chat persistence logic.
  */
-async function generateReply({ systemInstruction, messages }) {
+async function generateReply({ systemInstruction, messages, signal }) {
     const config = getLlmConfig();
 
     if (!config.provider) {
         throw AppError.serviceUnavailable(
-            "LLM_PROVIDER is not configured on the server.",
+            "AI Companion is not configured on the server (missing LLM_PROVIDER environment variable).",
             "LLM_NOT_CONFIGURED"
         );
     }
@@ -274,23 +327,24 @@ async function generateReply({ systemInstruction, messages }) {
 
     if (!config.apiKey) {
         throw AppError.serviceUnavailable(
-            "LLM_API_KEY is not configured on the server.",
+            "AI Companion is not configured on the server (missing LLM_API_KEY environment variable).",
             "LLM_NOT_CONFIGURED"
         );
     }
 
     if (!config.model) {
         throw AppError.serviceUnavailable(
-            "LLM_MODEL is not configured on the server.",
+            "AI Companion is not configured on the server (missing LLM_MODEL environment variable).",
             "LLM_MODEL_NOT_CONFIGURED"
         );
     }
 
-    return callGeminiGenerateContent({ systemInstruction, messages, config });
+    return callGeminiGenerateContent({ systemInstruction, messages, config, signal });
 }
 
 module.exports = {
     getLlmConfig,
+    getMissingConfigKeys,
     isConfigured,
     generateReply
 };

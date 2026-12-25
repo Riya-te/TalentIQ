@@ -14,6 +14,14 @@ const { parsePagination } = require("../utils/pagination");
 
 const MAX_CONTEXT_MESSAGES = 16;
 const MAX_CAREER_CONTEXT_CHARS = 1200;
+const CAREER_CONTEXT_DB_TIMEOUT_MS = 3000;
+
+function withOptionalMaxTimeMS(query, ms) {
+    if (query && typeof query.maxTimeMS === "function") {
+        return query.maxTimeMS(ms);
+    }
+    return query;
+}
 
 /**
  * Builds a concise, privacy-safe read-only context summary strictly for the
@@ -21,17 +29,22 @@ const MAX_CAREER_CONTEXT_CHARS = 1200;
  * never includes contact info or raw resume dumps, and never duplicates ML logic.
  */
 async function buildCareerContext(userId) {
-    const [latestAnalysis, latestRoadmap] = await Promise.all([
+    const analysisQuery = withOptionalMaxTimeMS(
         ResumeAnalysis.findOne({ userId })
             .sort({ createdAt: -1 })
-            .select("processingStatus parserSource extractedData.skills extractedData.wordCount targetRole skillGapAnalysis lexicalAnalysis")
-            .lean()
-            .catch(() => null),
+            .select("processingStatus parserSource extractedData.skills extractedData.wordCount targetRole skillGapAnalysis lexicalAnalysis"),
+        CAREER_CONTEXT_DB_TIMEOUT_MS
+    );
+    const roadmapQuery = withOptionalMaxTimeMS(
         LearningRoadmap.findOne({ userId })
             .sort({ createdAt: -1 })
-            .select("targetRoleTitle items.skill items.priority items.status")
-            .lean()
-            .catch(() => null)
+            .select("targetRoleTitle items.skill items.priority items.status"),
+        CAREER_CONTEXT_DB_TIMEOUT_MS
+    );
+
+    const [latestAnalysis, latestRoadmap] = await Promise.all([
+        analysisQuery.lean().catch(() => null),
+        roadmapQuery.lean().catch(() => null)
     ]);
 
     const lines = [];
@@ -141,7 +154,7 @@ async function getOwnedConversation(actor, conversationId) {
     return conversation;
 }
 
-async function sendMessage(actor, conversationId, content) {
+async function sendMessage(actor, conversationId, content, options = {}) {
     const conversation = await getOwnedConversation(actor, conversationId);
 
     if ((conversation.messages || []).length + 2 > MAX_MESSAGES_PER_CONVERSATION) {
@@ -163,7 +176,8 @@ async function sendMessage(actor, conversationId, content) {
     // Call LLM BEFORE persisting so failed provider calls never leave broken half-turns
     const reply = await llmProvider.generateReply({
         systemInstruction,
-        messages: historySlice
+        messages: historySlice,
+        signal: options.signal
     });
 
     const now = new Date();
@@ -191,7 +205,7 @@ async function sendMessage(actor, conversationId, content) {
     };
 }
 
-async function regenerateLastResponse(actor, conversationId) {
+async function regenerateLastResponse(actor, conversationId, options = {}) {
     const conversation = await getOwnedConversation(actor, conversationId);
     const msgs = conversation.messages || [];
 
@@ -226,7 +240,8 @@ async function regenerateLastResponse(actor, conversationId) {
     const systemInstruction = await resolveSystemInstruction(actor, conversation.mode);
     const reply = await llmProvider.generateReply({
         systemInstruction,
-        messages: contextSlice
+        messages: contextSlice,
+        signal: options.signal
     });
 
     // Replace trailing assistant message(s) only after LLM succeeds

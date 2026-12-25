@@ -2,6 +2,7 @@ const express = require("express");
 const { getDBStatus } = require("../config/db");
 const mlClient = require("../services/mlClient.service");
 const llmProvider = require("../services/llmProvider.service");
+const { isRazorpayConfigured, isTestModeConfigured } = require("../config/razorpay");
 const { sendSuccess } = require("../utils/apiResponse");
 
 const router = express.Router();
@@ -44,7 +45,16 @@ router.get("/ready", (_req, res) => {
                     configured: aiConfigured,
                     status: aiConfigured ? "configured" : "not_configured",
                     provider: llmConfig.provider || null,
-                    model: llmConfig.model || null
+                    model: llmConfig.model || null,
+                    missing: aiConfigured
+                        ? []
+                        : typeof llmProvider.getMissingConfigKeys === "function"
+                            ? llmProvider.getMissingConfigKeys()
+                            : []
+                },
+                payments: {
+                    configured: isRazorpayConfigured(),
+                    testMode: isTestModeConfigured()
                 }
             },
             timestamp: new Date().toISOString()

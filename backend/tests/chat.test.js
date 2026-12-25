@@ -194,7 +194,14 @@ function makeGeminiOk(text, includeThought = false) {
 describe("TalentIQ AI Companion API (Gemini mocked)", () => {
     const originalFetch = global.fetch;
     const savedEnv = {};
-    const ENV_KEYS = ["LLM_PROVIDER", "LLM_API_KEY", "LLM_MODEL", "LLM_BASE_URL", "LLM_TIMEOUT_MS"];
+    const ENV_KEYS = [
+        "LLM_PROVIDER",
+        "LLM_API_KEY",
+        "LLM_MODEL",
+        "LLM_BASE_URL",
+        "LLM_TIMEOUT_MS",
+        "LLM_THINKING_LEVEL"
+    ];
 
     let candA;
     let candB;
@@ -210,7 +217,8 @@ describe("TalentIQ AI Companion API (Gemini mocked)", () => {
         process.env.LLM_API_KEY = "test-gemini-secret-key-never-expose";
         process.env.LLM_MODEL = "gemini-4-hydrogen";
         delete process.env.LLM_BASE_URL;
-        process.env.LLM_TIMEOUT_MS = "5000";
+        process.env.LLM_TIMEOUT_MS = "15000";
+        process.env.LLM_THINKING_LEVEL = "LOW";
 
         mockStore.orgs.clear();
         mockStore.users.clear();
@@ -558,5 +566,58 @@ describe("TalentIQ AI Companion API (Gemini mocked)", () => {
             .get(`/api/v1/chat/conversations/${convId}`)
             .set("Authorization", `Bearer ${tokenA}`);
         expect(convAfterErrors.body.data.conversation.messages).toHaveLength(0);
+    });
+
+    test("regression: clamps timeout, skips doomed 503 retries, propagates AbortSignal, and avoids hardcoded model thinking config", async () => {
+        const llmProvider = require("../src/services/llmProvider.service");
+
+        // 1. Timeout is clamped to 60s so backend finishes before frontend 65s timeout
+        process.env.LLM_TIMEOUT_MS = "90000";
+        expect(llmProvider.getLlmConfig().timeoutMs).toBe(60000);
+
+        // 2. thinkingLevel comes strictly from LLM_THINKING_LEVEL (no hardcoded model name)
+        delete process.env.LLM_THINKING_LEVEL;
+        expect(llmProvider.getLlmConfig().thinkingLevel).toBe("");
+        process.env.LLM_THINKING_LEVEL = "LOW";
+        expect(llmProvider.getLlmConfig().thinkingLevel).toBe("LOW");
+
+        // 3. Low deadline budget skips doomed 503 retries (single attempt instead of 3)
+        process.env.LLM_TIMEOUT_MS = "3000";
+        const shortOverload = jest.fn().mockResolvedValue({
+            ok: false,
+            status: 503,
+            json: async () => ({ error: { status: "UNAVAILABLE", message: "Busy" } })
+        });
+        global.fetch = shortOverload;
+        await expect(
+            llmProvider.generateReply({
+                systemInstruction: "Career Assistant",
+                messages: [{ role: "user", content: "AWS path" }]
+            })
+        ).rejects.toMatchObject({ statusCode: 503, code: "LLM_OVERLOADED" });
+        expect(shortOverload).toHaveBeenCalledTimes(1);
+
+        // 4. Pre-aborted or mid-flight AbortSignal cancels cleanly with 499 CLIENT_CANCELLED and zero retries
+        process.env.LLM_TIMEOUT_MS = "15000";
+        const ac = new AbortController();
+        const cancelFetch = jest.fn((_url, opts) => {
+            return new Promise((_resolve, reject) => {
+                opts.signal.addEventListener("abort", () => {
+                    const err = new Error("aborted");
+                    err.name = "AbortError";
+                    reject(err);
+                });
+                ac.abort();
+            });
+        });
+        global.fetch = cancelFetch;
+        await expect(
+            llmProvider.generateReply({
+                systemInstruction: "Career Assistant",
+                messages: [{ role: "user", content: "Cancel me" }],
+                signal: ac.signal
+            })
+        ).rejects.toMatchObject({ statusCode: 499, code: "CLIENT_CANCELLED" });
+        expect(cancelFetch).toHaveBeenCalledTimes(1);
     });
 });

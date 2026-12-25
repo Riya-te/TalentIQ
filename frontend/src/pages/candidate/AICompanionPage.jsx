@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Briefcase,
@@ -48,6 +48,19 @@ export function AICompanionPage() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const sendingRef = useRef(false);
+  const abortControllerRef = useRef(null);
+
+  const cancelInFlightRequest = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    sendingRef.current = false;
+    setSending(false);
+  }, []);
+
+  useEffect(() => () => cancelInFlightRequest(), [cancelInFlightRequest]);
 
   const isStudy = mode === 'study';
   const activeMode = CHAT_MODES[mode] || CHAT_MODES.career;
@@ -130,7 +143,7 @@ export function AICompanionPage() {
   const handleSend = async (rawText) => {
     const targetMode = mode;
     const content = String(rawText ?? draftByMode[targetMode]).trim();
-    if (!content || sending) return;
+    if (!content || sending || sendingRef.current) return;
 
     if (content.length > MAX_MESSAGE_LENGTH) {
       toast.error(`Messages must be ${MAX_MESSAGE_LENGTH} characters or fewer.`);
@@ -142,6 +155,9 @@ export function AICompanionPage() {
       return;
     }
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    sendingRef.current = true;
     setSending(true);
     setError('');
     setDraftByMode((prev) => ({ ...prev, [targetMode]: '' }));
@@ -176,7 +192,11 @@ export function AICompanionPage() {
         }
       }
 
-      const data = await chatService.sendMessage(targetConvId, content);
+      if (controller.signal.aborted) return;
+
+      const data = await chatService.sendMessage(targetConvId, content, {
+        signal: controller.signal,
+      });
       if (data?.conversation?.messages) {
         setMessagesByMode((prev) => ({ ...prev, [targetMode]: data.conversation.messages }));
         setConversationsByMode((prev) => ({
@@ -196,6 +216,9 @@ export function AICompanionPage() {
         ...prev,
         [targetMode]: (prev[targetMode] || []).filter((m) => m !== optimisticUserMsg),
       }));
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || controller.signal.aborted) {
+        return;
+      }
       if (err?.response?.status === 404) {
         setBackendPending(true);
         setError('Backend chat API (/api/v1/chat) is not currently available.');
@@ -203,6 +226,10 @@ export function AICompanionPage() {
         setError(extractErrorMessage(err, 'Unable to get a response right now. Please try again.'));
       }
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      sendingRef.current = false;
       setSending(false);
     }
   };
@@ -210,11 +237,16 @@ export function AICompanionPage() {
   const handleRegenerate = async () => {
     const targetMode = mode;
     const targetConvId = activeIdByMode[targetMode];
-    if (!targetConvId || sending) return;
+    if (!targetConvId || sending || sendingRef.current) return;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    sendingRef.current = true;
     setSending(true);
     setError('');
     try {
-      const data = await chatService.regenerateLastResponse(targetConvId);
+      const data = await chatService.regenerateLastResponse(targetConvId, {
+        signal: controller.signal,
+      });
       if (data?.conversation?.messages) {
         setMessagesByMode((prev) => ({ ...prev, [targetMode]: data.conversation.messages }));
       } else if (data?.assistantMessage) {
@@ -229,8 +261,15 @@ export function AICompanionPage() {
         });
       }
     } catch (err) {
+      if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || controller.signal.aborted) {
+        return;
+      }
       setError(extractErrorMessage(err, 'Unable to regenerate response right now.'));
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      sendingRef.current = false;
       setSending(false);
     }
   };

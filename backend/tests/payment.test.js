@@ -573,4 +573,25 @@ describe("Razorpay Test Mode Payments & Subscriptions", () => {
         expect(histB.body.data.payments).toHaveLength(1);
         expect(histB.body.data.payments[0].razorpayOrderId).toBe("order_hist_other");
     });
+
+    test("blocks live Razorpay keys (rzp_live_) in demo mode while preserving verified history", async () => {
+        process.env.RAZORPAY_KEY_ID = "rzp_live_shouldBeBlocked123";
+        process.env.RAZORPAY_KEY_SECRET = TEST_KEY_SECRET;
+        resetRazorpayClient();
+
+        const plansRes = await request(app)
+            .get("/api/v1/payments/plans")
+            .set("Authorization", `Bearer ${tokenA}`);
+        expect(plansRes.status).toBe(200);
+        expect(plansRes.body.data.razorpayConfigured).toBe(false);
+        expect(plansRes.body.data.testMode).toBe(false);
+        expect(plansRes.body.data.liveModeBlocked).toBe(true);
+
+        const orderRes = await request(app)
+            .post("/api/v1/payments/create-order")
+            .set("Authorization", `Bearer ${tokenA}`)
+            .send({ planId: "premium_monthly" });
+        expect(orderRes.status).toBe(503);
+        expect(orderRes.body.error.code).toBe("RAZORPAY_LIVE_MODE_DISABLED");
+    });
 });

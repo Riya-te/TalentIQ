@@ -16,18 +16,47 @@ async function getConversation(req, res) {
     return sendSuccess(res, { statusCode: 200, data: { conversation } });
 }
 
+function createDisconnectAbortController(res) {
+    const controller = new AbortController();
+    const onClose = () => {
+        if (!res.writableEnded) {
+            controller.abort();
+        }
+    };
+    res.on("close", onClose);
+    return {
+        signal: controller.signal,
+        cleanup: () => res.removeListener("close", onClose)
+    };
+}
+
 async function sendMessage(req, res) {
-    const data = await chatService.sendMessage(
-        req.user,
-        req.params.conversationId,
-        req.body.content
-    );
-    return sendSuccess(res, { statusCode: 200, data });
+    const { signal, cleanup } = createDisconnectAbortController(res);
+    try {
+        const data = await chatService.sendMessage(
+            req.user,
+            req.params.conversationId,
+            req.body.content,
+            { signal }
+        );
+        return sendSuccess(res, { statusCode: 200, data });
+    } finally {
+        cleanup();
+    }
 }
 
 async function regenerateLastResponse(req, res) {
-    const data = await chatService.regenerateLastResponse(req.user, req.params.conversationId);
-    return sendSuccess(res, { statusCode: 200, data });
+    const { signal, cleanup } = createDisconnectAbortController(res);
+    try {
+        const data = await chatService.regenerateLastResponse(
+            req.user,
+            req.params.conversationId,
+            { signal }
+        );
+        return sendSuccess(res, { statusCode: 200, data });
+    } finally {
+        cleanup();
+    }
 }
 
 async function deleteConversation(req, res) {
