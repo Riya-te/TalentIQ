@@ -2,7 +2,7 @@ const AppError = require("../utils/AppError");
 const logger = require("../config/logger");
 
 const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
-const DEFAULT_TIMEOUT_MS = 25000;
+const DEFAULT_TIMEOUT_MS = 45000;
 const MAX_OUTPUT_TOKENS = 2048;
 const MAX_TRANSIENT_RETRIES = 2; // Up to 3 total attempts for temporary 503 UNAVAILABLE only
 const BASE_RETRY_DELAY_MS = 800;
@@ -27,7 +27,7 @@ function getLlmConfig() {
 
     const parsedTimeout = Number(process.env.LLM_TIMEOUT_MS);
     const timeoutMs =
-        Number.isFinite(parsedTimeout) && parsedTimeout >= 2000 && parsedTimeout <= 60000
+        Number.isFinite(parsedTimeout) && parsedTimeout >= 2000 && parsedTimeout <= 90000
             ? parsedTimeout
             : DEFAULT_TIMEOUT_MS;
 

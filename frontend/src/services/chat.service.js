@@ -24,14 +24,20 @@ export const chatService = {
   },
 
   async sendMessage(conversationId, content) {
-    const { data } = await api.post(`/chat/conversations/${conversationId}/messages`, {
-      content,
-    });
+    const { data } = await api.post(
+      `/chat/conversations/${conversationId}/messages`,
+      { content },
+      { timeout: 95000 }
+    );
     return data.data;
   },
 
   async regenerateLastResponse(conversationId) {
-    const { data } = await api.post(`/chat/conversations/${conversationId}/regenerate`, {});
+    const { data } = await api.post(
+      `/chat/conversations/${conversationId}/regenerate`,
+      {},
+      { timeout: 95000 }
+    );
     return data.data;
   },
 

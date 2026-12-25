@@ -23,6 +23,7 @@ export function registerSessionExpiredHandler(handler) {
 const api = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -107,6 +108,9 @@ export function extractErrorMessage(error, fallback = 'Something went wrong. Ple
   if (!error) return fallback;
   const serverMessage = error.response?.data?.error?.message;
   if (serverMessage) return serverMessage;
+  if (error.code === 'ECONNABORTED') {
+    return 'The request timed out. Please try again.';
+  }
   if (error.message === 'Network Error') {
     return 'Unable to reach the TalentIQ server. Please ensure the backend is running.';
   }

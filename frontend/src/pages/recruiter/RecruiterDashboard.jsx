@@ -17,19 +17,21 @@ export function RecruiterDashboard() {
   const [totalJobs, setTotalJobs] = useState(0);
   const [recentApps, setRecentApps] = useState([]);
   const [appStats, setAppStats] = useState({ total: 0, awaiting: 0, shortlisted: 0 });
+  const [partialError, setPartialError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
     setError('');
+    setPartialError('');
     try {
       const jobsRes = await jobsService.listManage({ page: 1, limit: 100 });
       setJobs(jobsRes.items);
       setTotalJobs(jobsRes.meta.total ?? jobsRes.items.length);
 
       const targetJobs = jobsRes.items.slice(0, 10);
-      const appResults = await Promise.all(
+      const settledResults = await Promise.allSettled(
         targetJobs.map((job) =>
           jobsService
             .listApplications(job._id, { page: 1, limit: 50 })
@@ -38,22 +40,33 @@ export function RecruiterDashboard() {
               items: res.items,
               total: res.meta.total ?? res.items.length,
             }))
-            .catch(() => ({ job, items: [], total: 0 }))
         )
       );
 
       let total = 0;
       let awaiting = 0;
       let shortlisted = 0;
+      let failedCount = 0;
       const merged = [];
 
-      for (const entry of appResults) {
+      for (const result of settledResults) {
+        if (result.status !== 'fulfilled') {
+          failedCount += 1;
+          continue;
+        }
+        const entry = result.value;
         total += entry.total;
         for (const app of entry.items) {
           if (app.status === 'submitted' || app.status === 'under_review') awaiting += 1;
           if (app.status === 'shortlisted' || app.status === 'interview') shortlisted += 1;
           merged.push({ ...app, _jobTitle: entry.job.title });
         }
+      }
+
+      if (failedCount > 0) {
+        setPartialError(
+          `Applicant counts could not be loaded for ${failedCount} job${failedCount === 1 ? '' : 's'}. Showing available data.`
+        );
       }
 
       merged.sort((a, b) => new Date(b.appliedAt) - new Date(a.appliedAt));
@@ -113,6 +126,12 @@ export function RecruiterDashboard() {
           <StatCard dark label="Shortlisted" value={appStats.shortlisted} icon={CheckCircle2} tone="green" />
         </div>
       </PageBanner>
+
+      {partialError && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+          {partialError}
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="shadow-[0_10px_30px_-20px_rgba(11,16,32,0.2)]">

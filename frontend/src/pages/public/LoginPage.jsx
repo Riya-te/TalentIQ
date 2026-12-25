@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -9,8 +9,24 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { ROLE_HOME } from '../../utils/constants';
 
+function isPathAllowedForRole(pathname, role) {
+  if (!pathname || !pathname.startsWith('/') || pathname === '/unauthorized' || pathname === '/login') {
+    return false;
+  }
+  if (pathname === '/candidate' || pathname.startsWith('/candidate/')) {
+    return role === 'candidate';
+  }
+  if (pathname === '/recruiter' || pathname.startsWith('/recruiter/')) {
+    return role === 'recruiter' || role === 'admin';
+  }
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return role === 'admin';
+  }
+  return true;
+}
+
 export function LoginPage() {
-  const { login } = useAuth();
+  const { user, isAuthenticated, isLoading, login } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -22,6 +38,11 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
 
+  // Avoid showing the login form when a valid session already exists
+  if (!isLoading && isAuthenticated && user?.role) {
+    return <Navigate to={ROLE_HOME[user.role] || '/'} replace />;
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -29,9 +50,15 @@ export function LoginPage() {
     setFieldErrors({});
     try {
       const data = await login({ email: email.trim(), password });
+      const role = data.user.role;
       toast.success(`Welcome back, ${data.user.fullName}.`);
       const fromPath = location.state?.from?.pathname;
-      navigate(fromPath || ROLE_HOME[data.user.role] || '/', { replace: true });
+      const fromSearch = location.state?.from?.search || '';
+      // Never redirect a newly signed-in user to a protected page disallowed for their role
+      const target = isPathAllowedForRole(fromPath, role)
+        ? `${fromPath}${fromSearch}`
+        : ROLE_HOME[role] || '/';
+      navigate(target, { replace: true });
     } catch (err) {
       setError(extractErrorMessage(err, 'Invalid email or password.'));
       setFieldErrors(extractFieldErrors(err));
