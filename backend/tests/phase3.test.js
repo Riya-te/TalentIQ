@@ -859,6 +859,210 @@ describe("Phase 3: Jobs, Candidate Profiles, Resumes & Applications", () => {
                 .set("Authorization", `Bearer ${actors.tokens.candA}`);
             expect(delUnused.status).toBe(200);
         });
+
+        test("regression: recruiters/admins can only access resumes strictly attached to their org's applications", async () => {
+            async function createPublishedJobFor(token, title) {
+                const created = await request(app)
+                    .post("/api/v1/jobs")
+                    .set("Authorization", `Bearer ${token}`)
+                    .send(validJobPayload({ title }));
+                await request(app)
+                    .patch(`/api/v1/jobs/${created.body.data.job._id}/status`)
+                    .set("Authorization", `Bearer ${token}`)
+                    .send({ status: "published" });
+                return created.body.data.job;
+            }
+
+            // Initialize Candidate A profile so resume uploads sync profile.resumeId
+            const profileRes = await request(app)
+                .patch("/api/v1/candidates/me")
+                .set("Authorization", `Bearer ${actors.tokens.candA}`)
+                .send({ headline: "Backend Engineer", skills: ["Node.js", "MongoDB"] });
+            expect(profileRes.status).toBe(200);
+            const profileId = profileRes.body.data.profile._id;
+
+            // Upload resume1 and apply to Org A job with resume1
+            const up1 = await request(app)
+                .post("/api/v1/resumes")
+                .set("Authorization", `Bearer ${actors.tokens.candA}`)
+                .attach("resume", VALID_PDF, { filename: "orgA_v1.pdf", contentType: "application/pdf" });
+            const resume1Id = up1.body.data.resume._id;
+
+            const jobA = await createPublishedJobFor(actors.tokens.recA, "Acme Engineer");
+            const appA = await request(app)
+                .post("/api/v1/applications")
+                .set("Authorization", `Bearer ${actors.tokens.candA}`)
+                .send({ jobId: jobA._id, resumeId: resume1Id });
+            expect(appA.status).toBe(201);
+            const appAId = appA.body.data.application._id;
+
+            // 1. Access to attached resume succeeds for both recruiter and admin in Org A
+            for (const token of [actors.tokens.recA, actors.tokens.adminA]) {
+                const meta = await request(app)
+                    .get(`/api/v1/resumes/${resume1Id}`)
+                    .set("Authorization", `Bearer ${token}`);
+                expect(meta.status).toBe(200);
+                const dl = await request(app)
+                    .get(`/api/v1/resumes/${resume1Id}/download`)
+                    .set("Authorization", `Bearer ${token}`);
+                expect(dl.status).toBe(200);
+            }
+
+            // Recruiter profile view DOES expose resume1 because it is attached to Org A's application
+            const profileWithAttached = await request(app)
+                .get(`/api/v1/candidates/${profileId}/profile`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(profileWithAttached.status).toBe(200);
+            expect(profileWithAttached.body.data.profile.resumeId._id).toBe(resume1Id);
+
+            // 2. Candidate uploads a newer unattached resume2 -> Org A CANNOT access metadata or download
+            const up2 = await request(app)
+                .post("/api/v1/resumes")
+                .set("Authorization", `Bearer ${actors.tokens.candA}`)
+                .attach("resume", VALID_PDF, { filename: "private_v2.pdf", contentType: "application/pdf" });
+            const resume2Id = up2.body.data.resume._id;
+
+            for (const token of [actors.tokens.recA, actors.tokens.adminA]) {
+                const metaV2 = await request(app)
+                    .get(`/api/v1/resumes/${resume2Id}`)
+                    .set("Authorization", `Bearer ${token}`);
+                expect(metaV2.status).toBe(404);
+                const dlV2 = await request(app)
+                    .get(`/api/v1/resumes/${resume2Id}/download`)
+                    .set("Authorization", `Bearer ${token}`);
+                expect(dlV2.status).toBe(404);
+            }
+
+            // 8. Recruiter profile view does NOT expose unrelated newer resume2 metadata
+            const profileWithUnattached = await request(app)
+                .get(`/api/v1/candidates/${profileId}/profile`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(profileWithUnattached.status).toBe(200);
+            expect(profileWithUnattached.body.data.profile.resumeId).toBeNull();
+
+            // 3. Candidate applies to Org B with resume2 -> cross-org access fails both ways
+            const jobB = await createPublishedJobFor(actors.tokens.recB, "Beta Engineer");
+            const appB = await request(app)
+                .post("/api/v1/applications")
+                .set("Authorization", `Bearer ${actors.tokens.candA}`)
+                .send({ jobId: jobB._id, resumeId: resume2Id });
+            expect(appB.status).toBe(201);
+
+            // Org A still cannot access resume2 (attached only to Org B)
+            const orgAReadsOrgBResume = await request(app)
+                .get(`/api/v1/resumes/${resume2Id}/download`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(orgAReadsOrgBResume.status).toBe(404);
+            // Org B can access resume2, but NOT resume1 (attached only to Org A)
+            const orgBReadsOwn = await request(app)
+                .get(`/api/v1/resumes/${resume2Id}/download`)
+                .set("Authorization", `Bearer ${actors.tokens.recB}`);
+            expect(orgBReadsOwn.status).toBe(200);
+            const orgBReadsOrgAResume = await request(app)
+                .get(`/api/v1/resumes/${resume1Id}/download`)
+                .set("Authorization", `Bearer ${actors.tokens.recB}`);
+            expect(orgBReadsOrgAResume.status).toBe(404);
+
+            // 5. Historical attached resume remains accessible even after candidate withdraws application
+            const withdrawRes = await request(app)
+                .patch(`/api/v1/applications/${appAId}/withdraw`)
+                .set("Authorization", `Bearer ${actors.tokens.candA}`);
+            expect(withdrawRes.status).toBe(200);
+            const historyDl = await request(app)
+                .get(`/api/v1/resumes/${resume1Id}/download`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(historyDl.status).toBe(200);
+
+            // 6. Candidate retains access to BOTH old (resume1) and current (resume2) resumes
+            for (const rid of [resume1Id, resume2Id]) {
+                const candMeta = await request(app)
+                    .get(`/api/v1/resumes/${rid}`)
+                    .set("Authorization", `Bearer ${actors.tokens.candA}`);
+                expect(candMeta.status).toBe(200);
+                const candDl = await request(app)
+                    .get(`/api/v1/resumes/${rid}/download`)
+                    .set("Authorization", `Bearer ${actors.tokens.candA}`);
+                expect(candDl.status).toBe(200);
+            }
+        });
+
+        test("regression: null resumeId application and mismatched candidateId/resumeId do not grant access", async () => {
+            // Create Org A published job
+            const jobRes = await request(app)
+                .post("/api/v1/jobs")
+                .set("Authorization", `Bearer ${actors.tokens.recA}`)
+                .send(validJobPayload({ title: "Null Resume Role" }));
+            await request(app)
+                .patch(`/api/v1/jobs/${jobRes.body.data.job._id}/status`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`)
+                .send({ status: "published" });
+            const jobAId = jobRes.body.data.job._id;
+
+            // Candidate A creates profile and applies WITHOUT any resume (resumeId: null)
+            const profRes = await request(app)
+                .patch("/api/v1/candidates/me")
+                .set("Authorization", `Bearer ${actors.tokens.candA}`)
+                .send({ headline: "No Resume Yet" });
+            const profId = profRes.body.data.profile._id;
+
+            const appRes = await request(app)
+                .post("/api/v1/applications")
+                .set("Authorization", `Bearer ${actors.tokens.candA}`)
+                .send({ jobId: jobAId });
+            expect(appRes.status).toBe(201);
+            expect(appRes.body.data.application.resumeId).toBeNull();
+
+            // 4. Candidate A uploads a resume AFTER applying with null resumeId -> Org A MUST NOT access it
+            const lateUp = await request(app)
+                .post("/api/v1/resumes")
+                .set("Authorization", `Bearer ${actors.tokens.candA}`)
+                .attach("resume", VALID_PDF, { filename: "uploaded_later.pdf", contentType: "application/pdf" });
+            const lateResumeId = lateUp.body.data.resume._id;
+
+            const lateMeta = await request(app)
+                .get(`/api/v1/resumes/${lateResumeId}`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(lateMeta.status).toBe(404);
+            const lateDl = await request(app)
+                .get(`/api/v1/resumes/${lateResumeId}/download`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(lateDl.status).toBe(404);
+
+            // Recruiter profile view also hides the unattached late resume
+            const profView = await request(app)
+                .get(`/api/v1/candidates/${profId}/profile`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(profView.status).toBe(200);
+            expect(profView.body.data.profile.resumeId).toBeNull();
+
+            // 7. Inconsistent application record (Org A, candidateId = CandB, resumeId = CandA's resume) MUST NOT grant access
+            const candBResume = await request(app)
+                .post("/api/v1/resumes")
+                .set("Authorization", `Bearer ${actors.tokens.candB}`)
+                .attach("resume", VALID_PDF, { filename: "candB_private.pdf", contentType: "application/pdf" });
+            const candBResumeId = candBResume.body.data.resume._id;
+
+            const corruptId = mockNewOid();
+            mockStore.applications.set(String(corruptId), {
+                _id: corruptId,
+                jobId: jobAId,
+                organizationId: actors.orgA._id,
+                candidateId: actors.candA._id,
+                resumeId: candBResumeId,
+                status: "submitted",
+                statusHistory: [],
+                appliedAt: new Date()
+            });
+
+            const corruptMeta = await request(app)
+                .get(`/api/v1/resumes/${candBResumeId}`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(corruptMeta.status).toBe(404);
+            const corruptDl = await request(app)
+                .get(`/api/v1/resumes/${candBResumeId}/download`)
+                .set("Authorization", `Bearer ${actors.tokens.recA}`);
+            expect(corruptDl.status).toBe(404);
+        });
     });
 
     describe("Job Applications Module", () => {

@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const STORAGE_PROVIDERS = ["local", "s3"];
+const STORAGE_PROVIDERS = ["local", "vercel_blob", "s3"];
 const ALLOWED_RESUME_MIME_TYPES = [
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

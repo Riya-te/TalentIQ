@@ -87,7 +87,7 @@ async function getCandidateProfileForRecruiter(actor, candidateIdParam) {
     const organizationId = requireOrganizationId(actor);
 
     // Support lookup by either CandidateProfile._id or User._id
-    let profile = await CandidateProfile.findById(candidateIdParam).populate("resumeId");
+    let profile = await CandidateProfile.findById(candidateIdParam);
     const targetUserId = profile ? profile.userId : candidateIdParam;
 
     const authorizedApplication = await Application.findOne({
@@ -100,11 +100,29 @@ async function getCandidateProfileForRecruiter(actor, candidateIdParam) {
     }
 
     if (!profile) {
-        profile = await CandidateProfile.findOne({ userId: targetUserId }).populate("resumeId");
+        profile = await CandidateProfile.findOne({ userId: targetUserId });
     }
 
     if (!profile) {
         throw AppError.notFound("Candidate profile not found", "CANDIDATE_NOT_FOUND");
+    }
+
+    // Only expose resume metadata when that exact resume is attached to an application
+    // belonging to the recruiter's organization and owned by this candidate.
+    if (profile.resumeId) {
+        const attachedApplication = await Application.findOne({
+            organizationId,
+            candidateId: targetUserId,
+            resumeId: profile.resumeId
+        }).select("_id");
+
+        if (attachedApplication) {
+            if (typeof profile.populate === "function") {
+                await profile.populate("resumeId");
+            }
+        } else {
+            profile.resumeId = null;
+        }
     }
 
     return profile;

@@ -10,6 +10,16 @@ const READY_STATE_LABELS = {
 
 let listenersRegistered = false;
 
+function getCache() {
+    if (!globalThis.__talentiqMongooseCache) {
+        globalThis.__talentiqMongooseCache = {
+            conn: null,
+            promise: null
+        };
+    }
+    return globalThis.__talentiqMongooseCache;
+}
+
 function registerConnectionListeners() {
     if (listenersRegistered) return;
     listenersRegistered = true;
@@ -22,6 +32,9 @@ function registerConnectionListeners() {
     });
 
     mongoose.connection.on("disconnected", () => {
+        const cache = getCache();
+        cache.conn = null;
+        cache.promise = null;
         logger.warn("MongoDB disconnected");
     });
 
@@ -37,21 +50,52 @@ async function connectDB(mongoUri) {
 
     registerConnectionListeners();
 
+    const cache = getCache();
+    if (cache.conn && mongoose.connection.readyState === 1) {
+        return cache.conn;
+    }
+
+    if (mongoose.connection.readyState === 1) {
+        cache.conn = mongoose.connection;
+        return cache.conn;
+    }
+
     mongoose.set("strictQuery", true);
 
-    await mongoose.connect(mongoUri, {
-        serverSelectionTimeoutMS: 10000,
-        socketTimeoutMS: 45000
-    });
+    if (!cache.promise) {
+        cache.promise = mongoose
+            .connect(mongoUri, {
+                maxPoolSize: 10,
+                minPoolSize: 0,
+                serverSelectionTimeoutMS: 10000,
+                socketTimeoutMS: 45000
+            })
+            .then(() => {
+                cache.conn = mongoose.connection;
+                return cache.conn;
+            })
+            .catch((err) => {
+                cache.promise = null;
+                cache.conn = null;
+                throw err;
+            });
+    }
 
-    return mongoose.connection;
+    return cache.promise;
+}
+
+async function ensureDBConnected(mongoUri) {
+    return connectDB(mongoUri);
 }
 
 async function disconnectDB() {
+    const cache = getCache();
     if (mongoose.connection.readyState !== 0) {
         await mongoose.connection.close();
         logger.info("MongoDB connection closed gracefully");
     }
+    cache.conn = null;
+    cache.promise = null;
 }
 
 function getDBStatus() {
@@ -64,6 +108,7 @@ function getDBStatus() {
 
 module.exports = {
     connectDB,
+    ensureDBConnected,
     disconnectDB,
     getDBStatus
 };

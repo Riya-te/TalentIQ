@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const path = require("path");
 const LocalStorageProvider = require("../storage/LocalStorageProvider");
+const VercelBlobStorageProvider = require("../storage/VercelBlobStorageProvider");
 const { Resume, ALLOWED_RESUME_MIME_TYPES } = require("../models/Resume");
 const { Application } = require("../models/Application");
 const { CandidateProfile } = require("../models/CandidateProfile");
@@ -11,15 +12,25 @@ const { requireOrganizationId } = require("../utils/tenant");
 const PDF_MAGIC = Buffer.from("%PDF-");
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
-let activeProvider = null;
+const providersByName = new Map();
 
-function getStorageProvider() {
-    if (activeProvider) return activeProvider;
+function getStorageProvider(requestedProvider) {
+    const providerName = String(requestedProvider || process.env.STORAGE_PROVIDER || "local").toLowerCase();
 
-    const providerName = (process.env.STORAGE_PROVIDER || "local").toLowerCase();
+    if (providersByName.has(providerName)) {
+        return providersByName.get(providerName);
+    }
+
     if (providerName === "local") {
-        activeProvider = new LocalStorageProvider(process.env.UPLOAD_DIR || "uploads");
-        return activeProvider;
+        const provider = new LocalStorageProvider(process.env.UPLOAD_DIR || "uploads");
+        providersByName.set(providerName, provider);
+        return provider;
+    }
+
+    if (providerName === "vercel_blob") {
+        const provider = new VercelBlobStorageProvider();
+        providersByName.set(providerName, provider);
+        return provider;
     }
 
     // Future AWS S3 integration drops in here without touching controllers or business logic
@@ -27,7 +38,7 @@ function getStorageProvider() {
 }
 
 function resetStorageProvider() {
-    activeProvider = null;
+    providersByName.clear();
 }
 
 function sanitizeOriginalFilename(rawName) {
@@ -115,7 +126,8 @@ async function canAccessResume(actor, resume) {
         const organizationId = requireOrganizationId(actor);
         const authorizedApp = await Application.findOne({
             organizationId,
-            $or: [{ resumeId: resume._id }, { candidateId: resume.userId }]
+            resumeId: resume._id,
+            candidateId: resume.userId
         }).select("_id");
         return Boolean(authorizedApp);
     }
@@ -139,7 +151,8 @@ async function uploadResume(actor, file) {
 
     const saved = await provider.save(file.buffer, {
         extension: validated.extension,
-        folder: "resumes"
+        folder: "resumes",
+        contentType: validated.mimeType
     });
 
     let resume;
@@ -204,7 +217,7 @@ async function getResumeDownload(actor, resumeId) {
         throw AppError.notFound("Resume not found", "RESUME_NOT_FOUND");
     }
 
-    const provider = getStorageProvider();
+    const provider = getStorageProvider(resume.storageProvider);
     const stream = await provider.getStream(resume.storageKey);
 
     return {
@@ -229,7 +242,7 @@ async function deleteResume(actor, resumeId) {
         );
     }
 
-    const provider = getStorageProvider();
+    const provider = getStorageProvider(resume.storageProvider);
     await provider.delete(resume.storageKey);
     await Resume.deleteOne({ _id: resume._id });
 

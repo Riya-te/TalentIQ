@@ -56,7 +56,7 @@ async function resolveAndParseOwnedResume(actor, resumeId, { forceOcr = false } 
         }
     }
 
-    const provider = getStorageProvider();
+    const provider = getStorageProvider(resume.storageProvider);
     const buffer = await provider.getBuffer(resume.storageKey);
 
     const parsed = await parseResumeBuffer(buffer, {
