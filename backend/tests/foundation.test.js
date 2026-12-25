@@ -1,6 +1,7 @@
 const { z } = require("zod");
 const mongoose = require("mongoose");
 const { validateEnv } = require("../src/config/env");
+const { getRefreshCookieOptions } = require("../src/utils/tokens");
 const errorHandler = require("../src/middleware/errorHandler");
 const AppError = require("../src/utils/AppError");
 
@@ -143,5 +144,70 @@ describe("Centralized error handler", () => {
         expect(res.body.error.message).toBe("An unexpected error occurred");
         expect(res.body.error.stack).toBeUndefined();
         consoleSpy.mockRestore();
+    });
+});
+
+describe("Production proxy & refresh cookie security config", () => {
+    const savedEnv = {
+        NODE_ENV: process.env.NODE_ENV,
+        COOKIE_SAME_SITE: process.env.COOKIE_SAME_SITE
+    };
+
+    afterEach(() => {
+        if (savedEnv.NODE_ENV === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = savedEnv.NODE_ENV;
+        if (savedEnv.COOKIE_SAME_SITE === undefined) delete process.env.COOKIE_SAME_SITE;
+        else process.env.COOKIE_SAME_SITE = savedEnv.COOKIE_SAME_SITE;
+    });
+
+    test("validates TRUST_PROXY and COOKIE_SAME_SITE values", () => {
+        const valid = validateEnv({
+            MONGODB_URI: "mongodb+srv://user:pass@cluster.example.net/talentiq",
+            JWT_SECRET: "a".repeat(32),
+            NODE_ENV: "production",
+            TRUST_PROXY: "1",
+            COOKIE_SAME_SITE: "none"
+        });
+        expect(valid.TRUST_PROXY).toBe("1");
+        expect(valid.COOKIE_SAME_SITE).toBe("none");
+
+        expect(() =>
+            validateEnv({
+                MONGODB_URI: "mongodb+srv://user:pass@cluster.example.net/talentiq",
+                JWT_SECRET: "dev-secret",
+                TRUST_PROXY: "invalid"
+            })
+        ).toThrow(/TRUST_PROXY/);
+
+        expect(() =>
+            validateEnv({
+                MONGODB_URI: "mongodb+srv://user:pass@cluster.example.net/talentiq",
+                JWT_SECRET: "dev-secret",
+                COOKIE_SAME_SITE: "unsafe"
+            })
+        ).toThrow(/COOKIE_SAME_SITE/);
+    });
+
+    test("preserves HttpOnly, Secure, and path on refresh cookies in production and SameSite=None", () => {
+        process.env.NODE_ENV = "production";
+        delete process.env.COOKIE_SAME_SITE;
+        expect(getRefreshCookieOptions(60000)).toEqual({
+            httpOnly: true,
+            secure: true,
+            sameSite: "strict",
+            path: "/api/v1/auth",
+            maxAge: 60000
+        });
+
+        // Cross-site SameSite=None always enforces Secure=true even outside production
+        process.env.NODE_ENV = "development";
+        process.env.COOKIE_SAME_SITE = "none";
+        expect(getRefreshCookieOptions(60000)).toEqual({
+            httpOnly: true,
+            secure: true,
+            sameSite: "none",
+            path: "/api/v1/auth",
+            maxAge: 60000
+        });
     });
 });

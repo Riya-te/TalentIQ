@@ -97,12 +97,23 @@ function verifyRefreshToken(token) {
     return payload;
 }
 
+function resolveCookieSameSite(isProduction) {
+    const raw = String(process.env.COOKIE_SAME_SITE || "").trim().toLowerCase();
+    if (raw === "strict" || raw === "lax" || raw === "none") {
+        return raw;
+    }
+    return isProduction ? "strict" : "lax";
+}
+
 function getRefreshCookieOptions(maxAgeMs) {
     const isProduction = process.env.NODE_ENV === "production";
+    const sameSite = resolveCookieSameSite(isProduction);
+    // Browsers require Secure=true whenever SameSite=None; always enforce Secure in production.
+    const secure = isProduction || sameSite === "none";
     return {
         httpOnly: true,
-        secure: isProduction,
-        sameSite: isProduction ? "strict" : "lax",
+        secure,
+        sameSite,
         path: "/api/v1/auth",
         ...(maxAgeMs !== undefined ? { maxAge: maxAgeMs } : {})
     };

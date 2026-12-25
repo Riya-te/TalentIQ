@@ -13,6 +13,29 @@ const envSchema = z.object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     PORT: z.coerce.number().int().min(1).max(65535).default(5000),
     CLIENT_URL: z.string().trim().url().default("http://localhost:5173"),
+    TRUST_PROXY: z
+        .string()
+        .trim()
+        .transform((val) => (val === "" ? undefined : val))
+        .optional()
+        .refine(
+            (val) =>
+                val === undefined ||
+                val === "true" ||
+                val === "false" ||
+                /^\d+$/.test(val),
+            "TRUST_PROXY must be 'true', 'false', or a non-negative integer hop count (e.g. 1)"
+        ),
+    COOKIE_SAME_SITE: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .transform((val) => (val === "" ? undefined : val))
+        .optional()
+        .refine(
+            (val) => val === undefined || ["strict", "lax", "none"].includes(val),
+            "COOKIE_SAME_SITE must be one of: strict, lax, none"
+        ),
     MONGODB_URI: z
         .string()
         .trim()

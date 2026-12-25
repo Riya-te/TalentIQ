@@ -15,6 +15,18 @@ const app = express();
 
 app.disable("x-powered-by");
 
+// Safe reverse-proxy configuration for cloud hosts (Render/Railway/Fly/ALB).
+// Prefer an exact hop count (e.g. TRUST_PROXY=1) so clients cannot spoof X-Forwarded-For.
+function parseTrustProxy(raw) {
+    if (raw === undefined || raw === null || String(raw).trim() === "") return false;
+    const val = String(raw).trim().toLowerCase();
+    if (val === "false" || val === "0") return false;
+    if (val === "true") return true;
+    if (/^\d+$/.test(val)) return Number(val);
+    return false;
+}
+app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
+
 // Request correlation & security headers
 app.use(requestId);
 app.use(helmet());
