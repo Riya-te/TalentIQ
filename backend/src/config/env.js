@@ -124,6 +124,21 @@ function validateEnv(source = process.env) {
     return parsed.data;
 }
 
+/**
+ * Returns only invalid/missing environment variable names and safe Zod messages.
+ * Never returns environment variable values, secrets, or connection strings.
+ */
+function getEnvValidationIssues(source = process.env) {
+    const parsed = envSchema.safeParse(source);
+    if (parsed.success) return [];
+
+    const formatted = z.flattenError(parsed.error);
+    return Object.entries(formatted.fieldErrors).map(([field, messages]) => ({
+        field,
+        message: (messages || []).join(", ")
+    }));
+}
+
 function getEnv() {
     if (!cachedEnv) {
         cachedEnv = validateEnv(process.env);
@@ -138,6 +153,7 @@ function resetEnvCache() {
 module.exports = {
     ENV_FILE_PATH,
     validateEnv,
+    getEnvValidationIssues,
     getEnv,
     resetEnvCache
 };

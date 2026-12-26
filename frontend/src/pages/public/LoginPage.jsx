@@ -8,22 +8,7 @@ import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { ROLE_HOME } from '../../utils/constants';
-
-function isPathAllowedForRole(pathname, role) {
-  if (!pathname || !pathname.startsWith('/') || pathname === '/unauthorized' || pathname === '/login') {
-    return false;
-  }
-  if (pathname === '/candidate' || pathname.startsWith('/candidate/')) {
-    return role === 'candidate';
-  }
-  if (pathname === '/recruiter' || pathname.startsWith('/recruiter/')) {
-    return role === 'recruiter' || role === 'admin';
-  }
-  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    return role === 'admin';
-  }
-  return true;
-}
+import { buildSafeRedirectTarget } from '../../utils/authRedirect';
 
 export function LoginPage() {
   const { user, isAuthenticated, isLoading, login } = useAuth();
@@ -52,12 +37,8 @@ export function LoginPage() {
       const data = await login({ email: email.trim(), password });
       const role = data.user.role;
       toast.success(`Welcome back, ${data.user.fullName}.`);
-      const fromPath = location.state?.from?.pathname;
-      const fromSearch = location.state?.from?.search || '';
-      // Never redirect a newly signed-in user to a protected page disallowed for their role
-      const target = isPathAllowedForRole(fromPath, role)
-        ? `${fromPath}${fromSearch}`
-        : ROLE_HOME[role] || '/';
+      // Never redirect to external/protocol-relative URLs or pages disallowed for the user's role
+      const target = buildSafeRedirectTarget(location.state?.from, role);
       navigate(target, { replace: true });
     } catch (err) {
       setError(extractErrorMessage(err, 'Invalid email or password.'));

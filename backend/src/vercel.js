@@ -1,42 +1,81 @@
 const app = require("./app");
-const { getEnv } = require("./config/env");
+const { getEnv, getEnvValidationIssues } = require("./config/env");
 const { ensureDBConnected } = require("./config/db");
 const logger = require("./config/logger");
 
-let envValidated = false;
-
-function ensureEnvValidated() {
-    if (envValidated) return getEnv();
-    const env = getEnv();
-    envValidated = true;
-    return env;
+function normalizePathname(url = "") {
+    return String(url).split("?")[0].replace(/\/+$/, "");
 }
 
-function isHealthPath(url = "") {
-    const pathname = String(url).split("?")[0].replace(/\/+$/, "");
-    return pathname === "/api/health" || pathname === "/api/health/ready";
+function isLivenessPath(url = "") {
+    return normalizePathname(url) === "/api/health";
+}
+
+function isReadinessPath(url = "") {
+    return normalizePathname(url) === "/api/health/ready";
 }
 
 /**
  * Vercel Serverless / Fluid Compute entrypoint for the Express 5 backend.
  * Does NOT call app.listen(), register OS shutdown handlers, or call process.exit().
- * Reuses cached MongoDB Atlas connections across warm invocations.
+ * - /api/health always responds as a true liveness probe (never blocked by optional env errors).
+ * - /api/health/ready reports 503 with safe env-var names only if configuration is invalid.
+ * - Reuses cached MongoDB Atlas connections across warm invocations.
  */
 async function handler(req, res) {
-    try {
-        const env = ensureEnvValidated();
+    // True liveness check: never fail /api/health on DB outages or optional env validation
+    if (isLivenessPath(req.url)) {
+        return app(req, res);
+    }
 
-        // Always allow lightweight liveness/readiness probes to run their own status response
-        // without turning a transient DB error into a generic 500.
-        if (isHealthPath(req.url)) {
-            if (req.url && req.url.split("?")[0].replace(/\/+$/, "") === "/api/health/ready") {
-                try {
-                    await ensureDBConnected(env.MONGODB_URI);
-                } catch (err) {
-                    logger.warn("Readiness probe could not establish MongoDB connection", {
-                        error: err.message
-                    });
-                }
+    const envIssues = getEnvValidationIssues();
+    if (envIssues.length > 0) {
+        const issueFields = envIssues.map((issue) => issue.field);
+        logger.error("Serverless environment validation failed", {
+            invalidFields: issueFields
+        });
+
+        if (!res.headersSent) {
+            res.statusCode = 503;
+            res.setHeader("Content-Type", "application/json");
+            if (isReadinessPath(req.url)) {
+                res.end(
+                    JSON.stringify({
+                        success: false,
+                        message: "TalentIQ API is not ready",
+                        data: {
+                            status: "degraded",
+                            configIssues: issueFields,
+                            timestamp: new Date().toISOString()
+                        }
+                    })
+                );
+            } else {
+                res.end(
+                    JSON.stringify({
+                        success: false,
+                        error: {
+                            code: "SERVER_CONFIG_ERROR",
+                            message: "Server environment configuration is incomplete or invalid."
+                        }
+                    })
+                );
+            }
+        }
+        return;
+    }
+
+    try {
+        const env = getEnv();
+
+        // Allow readiness probe to report structured dependency statuses even when DB is down
+        if (isReadinessPath(req.url)) {
+            try {
+                await ensureDBConnected(env.MONGODB_URI);
+            } catch (err) {
+                logger.warn("Readiness probe could not establish MongoDB connection", {
+                    error: err && err.message ? err.message : "connection_failed"
+                });
             }
             return app(req, res);
         }

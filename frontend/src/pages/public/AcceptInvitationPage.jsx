@@ -80,6 +80,7 @@ export function AcceptInvitationPage() {
         <Input
           label="Invitation token"
           name="token"
+          autoComplete="one-time-code"
           required
           value={form.token}
           onChange={handleChange}
@@ -89,6 +90,7 @@ export function AcceptInvitationPage() {
         <Input
           label="Full name"
           name="fullName"
+          autoComplete="name"
           required
           value={form.fullName}
           onChange={handleChange}
@@ -100,6 +102,7 @@ export function AcceptInvitationPage() {
             label="Create password"
             name="password"
             type={showPassword ? 'text' : 'password'}
+            autoComplete="new-password"
             required
             value={form.password}
             onChange={handleChange}

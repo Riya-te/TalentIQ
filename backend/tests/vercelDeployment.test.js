@@ -245,6 +245,36 @@ describe("Vercel-only deployment architecture", () => {
             expect(res.body.data.status).toBe("ok");
             expect(connectSpy).not.toHaveBeenCalled();
         });
+
+        test("serverless handler keeps /api/health alive and reports safe field names on invalid env without leaking secrets", async () => {
+            const secretVal = "mongodb+srv://admin:super_secret_pw@cluster.example.net/talentiq";
+            process.env.MONGODB_URI = "invalid-uri-missing-prefix";
+            process.env.JWT_SECRET = "short_secret_never_leak";
+            process.env.RAZORPAY_KEY_ID = "rzp_test_only_id_without_secret";
+            delete process.env.RAZORPAY_KEY_SECRET;
+
+            const liveness = await request(vercelHandler).get("/api/health");
+            expect(liveness.status).toBe(200);
+            expect(liveness.body.data.status).toBe("ok");
+
+            const readiness = await request(vercelHandler).get("/api/health/ready");
+            expect(readiness.status).toBe(503);
+            expect(readiness.body.data.status).toBe("degraded");
+            expect(readiness.body.data.configIssues).toEqual(
+                expect.arrayContaining(["MONGODB_URI", "RAZORPAY_KEY_SECRET"])
+            );
+            const serialized = JSON.stringify(readiness.body);
+            expect(serialized).not.toContain("invalid-uri-missing-prefix");
+            expect(serialized).not.toContain("short_secret_never_leak");
+            expect(serialized).not.toContain("rzp_test_only_id_without_secret");
+            expect(serialized).not.toContain(secretVal);
+
+            const apiRes = await request(vercelHandler).get("/api/v1");
+            expect(apiRes.status).toBe(503);
+            expect(apiRes.body.error.code).toBe("SERVER_CONFIG_ERROR");
+
+            delete process.env.RAZORPAY_KEY_ID;
+        });
     });
 
     describe("Vercel Services config & self-contained taxonomy", () => {

@@ -86,6 +86,7 @@ export function RegisterCandidatePage() {
         <Input
           label="Full name"
           name="fullName"
+          autoComplete="name"
           required
           value={form.fullName}
           onChange={handleChange}
@@ -96,6 +97,7 @@ export function RegisterCandidatePage() {
           label="Email address"
           name="email"
           type="email"
+          autoComplete="email"
           required
           value={form.email}
           onChange={handleChange}
@@ -107,6 +109,7 @@ export function RegisterCandidatePage() {
             label="Password"
             name="password"
             type={showPassword ? 'text' : 'password'}
+            autoComplete="new-password"
             required
             value={form.password}
             onChange={handleChange}

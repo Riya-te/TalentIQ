@@ -104,6 +104,7 @@ export function RegisterRecruiterPage() {
           <Input
             label="Full name"
             name="fullName"
+            autoComplete="name"
             required
             value={form.fullName}
             onChange={handleChange}
@@ -114,6 +115,7 @@ export function RegisterRecruiterPage() {
             label="Work email"
             name="email"
             type="email"
+            autoComplete="email"
             required
             value={form.email}
             onChange={handleChange}
@@ -125,6 +127,7 @@ export function RegisterRecruiterPage() {
               label="Password"
               name="password"
               type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
               required
               value={form.password}
               onChange={handleChange}
@@ -150,6 +153,7 @@ export function RegisterRecruiterPage() {
           <Input
             label="Organization name"
             name="orgName"
+            autoComplete="organization"
             required
             value={form.orgName}
             onChange={handleChange}
@@ -160,6 +164,7 @@ export function RegisterRecruiterPage() {
             label="Company email"
             name="companyEmail"
             type="email"
+            autoComplete="email"
             required
             value={form.companyEmail}
             onChange={handleChange}
@@ -179,6 +184,7 @@ export function RegisterRecruiterPage() {
               label="Website (optional)"
               name="website"
               type="url"
+              autoComplete="url"
               value={form.website}
               onChange={handleChange}
               placeholder="https://company.com"
