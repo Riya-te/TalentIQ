@@ -128,6 +128,15 @@
   }
 }
 
+@keyframes tiq-flow-glow {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
 @keyframes tiq-panel-in {
   from {
     opacity: 0;
@@ -170,6 +179,10 @@
 
 .animate-tiq-flow-dash {
   animation: tiq-flow-dash 2.4s linear infinite;
+}
+
+.animate-tiq-flow-glow {
+  animation: tiq-flow-glow 4.6s linear infinite;
 }
 
 .animate-tiq-panel-in {
@@ -343,6 +356,7 @@
   .animate-tiq-orbit-reverse,
   .animate-tiq-pulse-soft,
   .animate-tiq-flow-dash,
+  .animate-tiq-flow-glow,
   .animate-tiq-panel-in {
     animation: none !important;
   }
