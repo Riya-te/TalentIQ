@@ -27,7 +27,7 @@ export const chatService = {
     const { data } = await api.post(
       `/chat/conversations/${conversationId}/messages`,
       { content },
-      { timeout: 65000, ...(signal ? { signal } : {}) }
+      { timeout: 70000, ...(signal ? { signal } : {}) }
     );
     return data.data;
   },
@@ -36,7 +36,7 @@ export const chatService = {
     const { data } = await api.post(
       `/chat/conversations/${conversationId}/regenerate`,
       {},
-      { timeout: 65000, ...(signal ? { signal } : {}) }
+      { timeout: 70000, ...(signal ? { signal } : {}) }
     );
     return data.data;
   },

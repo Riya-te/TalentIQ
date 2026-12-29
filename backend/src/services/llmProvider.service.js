@@ -3,7 +3,9 @@ const logger = require("../config/logger");
 
 const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const DEFAULT_TIMEOUT_MS = 45000;
-const MAX_TIMEOUT_MS = 60000;
+// Keep server timeout 20s below frontend's 70s client timeout so cold starts + Career context
+// DB lookups always finish in time to return a structured 504 LLM_TIMEOUT message.
+const MAX_TIMEOUT_MS = 50000;
 const MIN_RETRY_ATTEMPT_MS = 5000;
 const MAX_OUTPUT_TOKENS = 2048;
 const MAX_TRANSIENT_RETRIES = 2; // Up to 3 total attempts for temporary 503 UNAVAILABLE only
@@ -260,11 +262,11 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
             if (!replyText) {
                 const blockReason = data?.promptFeedback?.blockReason || candidate?.finishReason || "empty";
                 logger.warn("Gemini API returned empty content", { model, reason: blockReason });
-                throw new AppError(
-                    "The AI assistant could not generate a response for this prompt. Please rephrase and try again.",
-                    502,
-                    "LLM_EMPTY_RESPONSE"
-                );
+                const emptyMsg =
+                    blockReason === "MAX_TOKENS"
+                        ? "The configured AI model used its output token budget before returning a reply. Try a shorter prompt or configure a faster model on the server."
+                        : "The AI assistant could not generate a response for this prompt. Please rephrase and try again.";
+                throw new AppError(emptyMsg, 502, "LLM_EMPTY_RESPONSE");
             }
 
             return {

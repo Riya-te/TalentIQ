@@ -571,9 +571,9 @@ describe("TalentIQ AI Companion API (Gemini mocked)", () => {
     test("regression: clamps timeout, skips doomed 503 retries, propagates AbortSignal, and avoids hardcoded model thinking config", async () => {
         const llmProvider = require("../src/services/llmProvider.service");
 
-        // 1. Timeout is clamped to 60s so backend finishes before frontend 65s timeout
+        // 1. Timeout is clamped to 50s so backend finishes well before frontend 70s timeout
         process.env.LLM_TIMEOUT_MS = "90000";
-        expect(llmProvider.getLlmConfig().timeoutMs).toBe(60000);
+        expect(llmProvider.getLlmConfig().timeoutMs).toBe(50000);
 
         // 2. thinkingLevel comes strictly from LLM_THINKING_LEVEL (no hardcoded model name)
         delete process.env.LLM_THINKING_LEVEL;
