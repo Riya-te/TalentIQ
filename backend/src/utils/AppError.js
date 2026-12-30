@@ -30,6 +30,14 @@ class AppError extends Error {
         return new AppError(message, 409, code, details);
     }
 
+    static gone(message = "Resource is no longer available", code = "GONE") {
+        return new AppError(message, 410, code);
+    }
+
+    static tooManyRequests(message = "Too many requests", code = "TOO_MANY_REQUESTS") {
+        return new AppError(message, 429, code);
+    }
+
     static serviceUnavailable(message = "Service temporarily unavailable", code = "SERVICE_UNAVAILABLE") {
         return new AppError(message, 503, code);
     }

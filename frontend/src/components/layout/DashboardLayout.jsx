@@ -45,6 +45,7 @@ const NAV_BY_ROLE = {
     { to: '/candidate/profile', label: 'My Profile', icon: User },
     { to: '/candidate/resume', label: 'Resume', icon: FileText },
     { to: '/candidate/intelligence', label: 'Resume Intelligence', icon: Sparkles },
+    { to: '/candidate/assessments', label: 'AI Skill Assessments', icon: ClipboardCheck },
     { to: '/candidate/companion', label: 'AI Companion', icon: MessageSquare },
     { to: '/candidate/jobs', label: 'Find Jobs', icon: Search },
     { to: '/candidate/applications', label: 'Applications', icon: Briefcase },
@@ -54,6 +55,7 @@ const NAV_BY_ROLE = {
   recruiter: [
     { to: '/recruiter/dashboard', label: 'Hiring Overview', icon: LayoutDashboard },
     { to: '/recruiter/intelligence', label: 'Candidate Ranking', icon: Sparkles },
+    { to: '/recruiter/assessments', label: 'Assessments', icon: ClipboardCheck },
     { to: '/recruiter/jobs', label: 'Jobs & Pipeline', icon: Briefcase },
     { to: '/recruiter/organization', label: 'My Company', icon: Building2 },
     { to: '/recruiter/settings', label: 'Settings', icon: Settings },
@@ -63,6 +65,7 @@ const NAV_BY_ROLE = {
     { to: '/admin/organization', label: 'Company Profile', icon: Building2 },
     { to: '/admin/members', label: 'Team Members', icon: Users },
     { to: '/admin/invitations', label: 'Invite Recruiters', icon: MailPlus },
+    { to: '/admin/assessments', label: 'Org Assessments', icon: ClipboardCheck },
     { to: '/admin/jobs', label: 'Company Jobs', icon: Briefcase },
     { to: '/recruiter/intelligence', label: 'Hiring Operations', icon: Sparkles },
     { to: '/admin/settings', label: 'Settings', icon: Settings },

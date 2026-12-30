@@ -1,5 +1,6 @@
 const express = require("express");
 const organizationController = require("../controllers/organization.controller");
+const assessmentController = require("../controllers/assessment.controller");
 const authenticate = require("../middleware/authenticate");
 const authorize = require("../middleware/authorize");
 const validate = require("../middleware/validate");
@@ -10,6 +11,7 @@ const {
     updateMemberStatusSchema,
     updateMemberRoleSchema
 } = require("../validators/organization.validator");
+const { updateRecruiterPermissionsSchema } = require("../validators/assessment.validator");
 
 const router = express.Router();
 
@@ -39,6 +41,11 @@ router.patch(
     "/members/:id/role",
     validate({ params: objectIdParamSchema, body: updateMemberRoleSchema }),
     organizationController.updateMemberRole
+);
+router.patch(
+    "/members/:id/permissions",
+    validate({ params: objectIdParamSchema, body: updateRecruiterPermissionsSchema }),
+    assessmentController.updateRecruiterPermissions
 );
 
 router.get("/invitations", organizationController.listInvitations);

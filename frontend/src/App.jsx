@@ -25,6 +25,12 @@ import { AICompanionPage } from './pages/candidate/AICompanionPage';
 import { CandidateApplicationsPage } from './pages/candidate/CandidateApplicationsPage';
 import { CandidateApplicationDetailPage } from './pages/candidate/CandidateApplicationDetailPage';
 import { CandidatePremiumPage } from './pages/candidate/CandidatePremiumPage';
+import { CandidateAssessmentsPage } from './pages/candidate/CandidateAssessmentsPage';
+import { CandidateAssessmentAttemptPage } from './pages/candidate/CandidateAssessmentAttemptPage';
+import { CandidateAssessmentResultPage } from './pages/candidate/CandidateAssessmentResultPage';
+import { CandidateAssessmentPerformancePage } from './pages/candidate/CandidateAssessmentPerformancePage';
+import { AdminAssessmentsPage } from './pages/admin/AdminAssessmentsPage';
+import { RecruiterAssessmentsPage } from './pages/recruiter/RecruiterAssessmentsPage';
 
 import { RecruiterDashboard } from './pages/recruiter/RecruiterDashboard';
 import { RecruiterIntelligencePage } from './pages/recruiter/RecruiterIntelligencePage';
@@ -88,6 +94,10 @@ export default function App() {
               <Route path="profile" element={<CandidateProfilePage />} />
               <Route path="resume" element={<CandidateResumePage />} />
               <Route path="intelligence" element={<ResumeIntelligencePage />} />
+              <Route path="assessments" element={<CandidateAssessmentsPage />} />
+              <Route path="assessments/performance" element={<CandidateAssessmentPerformancePage />} />
+              <Route path="assessments/attempts/:attemptId" element={<CandidateAssessmentAttemptPage />} />
+              <Route path="assessments/attempts/:attemptId/result" element={<CandidateAssessmentResultPage />} />
               <Route path="companion" element={<AICompanionPage />} />
               <Route path="jobs" element={<BrowseJobsPage insideDashboard />} />
               <Route path="applications" element={<CandidateApplicationsPage />} />
@@ -110,6 +120,7 @@ export default function App() {
               <Route index element={<Navigate to="/recruiter/dashboard" replace />} />
               <Route path="dashboard" element={<RecruiterDashboard />} />
               <Route path="intelligence" element={<RecruiterIntelligencePage />} />
+              <Route path="assessments" element={<RecruiterAssessmentsPage />} />
               <Route path="jobs" element={<RecruiterJobsPage />} />
               <Route path="jobs/create" element={<RecruiterJobFormPage mode="create" />} />
               <Route path="jobs/:jobId" element={<RecruiterJobDetailPage />} />
@@ -160,6 +171,7 @@ export default function App() {
               <Route path="organization" element={<AdminOrganizationPage />} />
               <Route path="members" element={<AdminMembersPage />} />
               <Route path="invitations" element={<AdminInvitationsPage />} />
+              <Route path="assessments" element={<AdminAssessmentsPage />} />
               <Route path="jobs" element={<RecruiterJobsPage heading="Organization Jobs" />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>

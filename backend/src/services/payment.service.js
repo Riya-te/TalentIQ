@@ -1,6 +1,8 @@
 const crypto = require("crypto");
 const { Payment, ACTIVE_PREMIUM_STATUSES } = require("../models/Payment");
+const { DiscountCoupon } = require("../models/DiscountCoupon");
 const { getPlanById, listPublicPlans } = require("../config/plans");
+const { calculateDiscountAmounts } = require("../config/assessmentCatalog");
 const {
     getRazorpayCredentials,
     getRazorpayClient,
@@ -120,7 +122,17 @@ async function getPlansAndSubscription(actor) {
     };
 }
 
-async function createOrder(actor, { planId }) {
+const COUPON_RESERVATION_TTL_MS = 30 * 60 * 1000;
+
+async function releaseCouponReservation(couponCode, orderId) {
+    if (!couponCode || !orderId) return;
+    await DiscountCoupon.updateOne(
+        { code: couponCode, status: "reserved", reservedOrderId: orderId },
+        { $set: { status: "active", reservedOrderId: null, reservedAt: null } }
+    ).catch(() => {});
+}
+
+async function createOrder(actor, { planId, couponCode }) {
     const plan = getPlanById(planId);
     if (!plan || !plan.isPurchasable) {
         throw AppError.badRequest(
@@ -146,6 +158,52 @@ async function createOrder(actor, { planId }) {
         );
     }
 
+    // Strict server-side merit coupon validation & atomic reservation (never trust client discount/amount!)
+    let originalAmount = plan.amountPaise;
+    let discountAmount = 0;
+    let payableAmount = plan.amountPaise;
+    let appliedCoupon = null;
+
+    if (couponCode) {
+        const normalizedCode = String(couponCode).trim().toUpperCase();
+        const now = new Date();
+        const staleBefore = new Date(now.getTime() - COUPON_RESERVATION_TTL_MS);
+
+        // Release stale abandoned reservation owned by this candidate
+        await DiscountCoupon.updateOne(
+            {
+                code: normalizedCode,
+                candidateId: actor._id,
+                status: "reserved",
+                reservedAt: { $lte: staleBefore }
+            },
+            { $set: { status: "active", reservedOrderId: null, reservedAt: null } }
+        );
+
+        const existingCoupon = await DiscountCoupon.findOne({ code: normalizedCode });
+        if (!existingCoupon || String(existingCoupon.candidateId) !== String(actor._id)) {
+            throw AppError.badRequest("Invalid coupon code for your account.", undefined, "INVALID_COUPON");
+        }
+        if (existingCoupon.planId !== plan.id) {
+            throw AppError.badRequest("This coupon does not apply to the selected plan.", undefined, "COUPON_PLAN_MISMATCH");
+        }
+        if (existingCoupon.status === "redeemed") {
+            throw AppError.conflict("This coupon has already been redeemed.", "COUPON_ALREADY_REDEEMED");
+        }
+        if (existingCoupon.status === "reserved") {
+            throw AppError.conflict("This coupon is currently reserved for an active checkout.", "COUPON_RESERVED");
+        }
+        if (existingCoupon.status === "expired" || new Date(existingCoupon.expiresAt).getTime() <= now.getTime()) {
+            throw AppError.badRequest("This coupon has expired.", undefined, "COUPON_EXPIRED");
+        }
+
+        const amounts = calculateDiscountAmounts(plan.amountPaise, existingCoupon.discountPercentage);
+        originalAmount = amounts.originalAmountPaise;
+        discountAmount = amounts.discountAmountPaise;
+        payableAmount = amounts.discountedAmountPaise;
+        appliedCoupon = existingCoupon;
+    }
+
     // Build a concise receipt (Razorpay max 40 chars)
     const shortUser = String(actor._id).slice(-8);
     const receipt = `tiq_${shortUser}_${Date.now()}`.slice(0, 40);
@@ -153,12 +211,13 @@ async function createOrder(actor, { planId }) {
     let order;
     try {
         order = await razorpay.orders.create({
-            amount: plan.amountPaise,
+            amount: payableAmount,
             currency: plan.currency,
             receipt,
             notes: {
                 planId: plan.id,
-                userId: String(actor._id)
+                userId: String(actor._id),
+                ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {})
             }
         });
     } catch (err) {
@@ -174,10 +233,24 @@ async function createOrder(actor, { planId }) {
         );
     }
 
+    if (appliedCoupon) {
+        const reserved = await DiscountCoupon.findOneAndUpdate(
+            { _id: appliedCoupon._id, candidateId: actor._id, status: "active" },
+            { $set: { status: "reserved", reservedOrderId: order.id, reservedAt: new Date() } },
+            { returnDocument: "after" }
+        );
+        if (!reserved) {
+            throw AppError.conflict("This coupon is no longer available.", "COUPON_UNAVAILABLE");
+        }
+    }
+
     await Payment.create({
         userId: actor._id,
         planId: plan.id,
-        amount: plan.amountPaise,
+        originalAmount,
+        discountAmount,
+        couponCode: appliedCoupon ? appliedCoupon.code : null,
+        amount: payableAmount,
         currency: plan.currency,
         razorpayOrderId: order.id,
         status: "created"
@@ -186,7 +259,10 @@ async function createOrder(actor, { planId }) {
     // Return only the non-secret fields required to open Razorpay Checkout
     return {
         orderId: order.id,
-        amount: plan.amountPaise,
+        amount: payableAmount,
+        originalAmount,
+        discountAmount,
+        couponCode: appliedCoupon ? appliedCoupon.code : null,
         currency: plan.currency,
         keyId,
         plan: {
@@ -241,6 +317,9 @@ async function verifyPayment(actor, { razorpay_order_id, razorpay_payment_id, ra
         payment.status = "failed";
         payment.failureReason = "Payment signature verification failed";
         await payment.save();
+        if (payment.couponCode) {
+            await releaseCouponReservation(payment.couponCode, payment.razorpayOrderId);
+        }
         logger.warn("Razorpay payment signature verification failed", {
             orderId: razorpay_order_id,
             userId: String(actor._id)
@@ -279,6 +358,13 @@ async function verifyPayment(actor, { razorpay_order_id, razorpay_payment_id, ra
         throw err;
     }
 
+    if (payment.couponCode) {
+        await DiscountCoupon.updateOne(
+            { code: payment.couponCode, candidateId: actor._id, reservedOrderId: payment.razorpayOrderId },
+            { $set: { status: "redeemed", redeemedPaymentId: payment._id, redeemedAt: new Date() } }
+        ).catch(() => {});
+    }
+
     const subscription = await getUserSubscription(actor._id);
     return {
         alreadyProcessed: false,
@@ -307,6 +393,9 @@ async function recordCheckoutFailure(actor, { razorpay_order_id, reason = "" }) 
     payment.status = "failed";
     payment.failureReason = reason || "Payment was cancelled or failed during checkout";
     await payment.save();
+    if (payment.couponCode) {
+        await releaseCouponReservation(payment.couponCode, payment.razorpayOrderId);
+    }
 
     return {
         payment: typeof payment.toJSON === "function" ? payment.toJSON() : payment

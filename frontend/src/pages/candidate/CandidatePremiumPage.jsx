@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Check,
@@ -54,12 +55,14 @@ const PAYMENT_STATUS_TONE = {
 export function CandidatePremiumPage() {
   const { user } = useAuth();
   const toast = useToast();
+  const [searchParams] = useSearchParams();
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [paymentState, setPaymentState] = useState({ status: 'idle', message: '' });
   const [processing, setProcessing] = useState(false);
+  const [couponCode, setCouponCode] = useState(() => (searchParams.get('coupon') || '').toUpperCase());
 
   const loadSubscription = useCallback(async () => {
     setLoading(true);
@@ -100,7 +103,7 @@ export function CandidatePremiumPage() {
         return;
       }
 
-      const order = await paymentsService.createOrder(planId);
+      const order = await paymentsService.createOrder(planId, couponCode);
 
       const options = {
         key: order.keyId,
@@ -278,6 +281,28 @@ export function CandidatePremiumPage() {
           </span>
         </div>
       )}
+
+      {/* Optional Assessment Merit Coupon */}
+      <Card className="border-indigo-200 bg-indigo-50/40">
+        <CardBody className="flex flex-wrap items-end justify-between gap-3 p-4">
+          <div className="min-w-[220px] flex-1">
+            <label htmlFor="merit-coupon-input" className="mb-1 block text-xs font-semibold text-indigo-950">
+              Merit Discount Coupon (optional)
+            </label>
+            <input
+              id="merit-coupon-input"
+              type="text"
+              value={couponCode}
+              onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+              placeholder="e.g. TIQ-A8F2-K9Q4 (earned from AI Skill Assessments)"
+              className="h-9 w-full max-w-sm rounded-xl border border-indigo-200 bg-white px-3 font-mono text-xs uppercase text-[#0B1020] focus:border-[#3563F6] focus:outline-none"
+            />
+          </div>
+          <p className="text-[11px] text-indigo-900/80">
+            Discount eligibility and final payable amount are verified exclusively on the server.
+          </p>
+        </CardBody>
+      </Card>
 
       {/* Plan Comparison */}
       <div className="grid gap-6 md:grid-cols-2">

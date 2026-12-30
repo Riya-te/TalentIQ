@@ -13,6 +13,9 @@ const recruiterIntelligenceRoutes = require("./recruiterIntelligence.routes");
 const notificationRoutes = require("./notification.routes");
 const paymentRoutes = require("./payment.routes");
 const superAdminRoutes = require("./superAdmin.routes");
+const assessmentRoutes = require("./assessment.routes");
+const orgAssessmentRoutes = require("./orgAssessment.routes");
+const recruiterAssessmentRoutes = require("./recruiterAssessment.routes");
 
 const router = express.Router();
 
@@ -38,6 +41,9 @@ router.use("/study-planner", studyPlannerRoutes);
 router.use("/recruiter/intelligence", recruiterIntelligenceRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/payments", paymentRoutes);
+router.use("/assessments", assessmentRoutes);
+router.use("/organization/assessments", orgAssessmentRoutes);
+router.use("/recruiter/assessments", recruiterAssessmentRoutes);
 router.use("/super-admin", superAdminRoutes);
 
 // Additional feature routers (interviews, analytics, assistant)

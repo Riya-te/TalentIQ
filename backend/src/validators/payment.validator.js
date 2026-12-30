@@ -10,7 +10,14 @@ const createOrderSchema = z
             .toLowerCase()
             .refine((id) => PURCHASABLE_PLAN_IDS.includes(id), {
                 message: "Selected subscription plan is invalid or not purchasable"
-            })
+            }),
+        couponCode: z
+            .string()
+            .trim()
+            .toUpperCase()
+            .min(6)
+            .max(32)
+            .optional()
     })
     .strict();
 

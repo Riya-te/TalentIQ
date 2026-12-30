@@ -1,4 +1,5 @@
 const superAdminService = require("../services/superAdmin.service");
+const assessmentQuestionService = require("../services/assessmentQuestion.service");
 const { sendSuccess, sendCreated, sendPaginated } = require("../utils/apiResponse");
 
 async function getOverview(_req, res) {
@@ -156,6 +157,87 @@ async function getAssessments(_req, res) {
     return sendSuccess(res, { statusCode: 200, data });
 }
 
+async function createAssessment(req, res) {
+    const assessment = await assessmentQuestionService.createAssessment(req.user, req.body, req.id);
+    return sendCreated(res, { assessment }, "Assessment created");
+}
+
+async function updateAssessment(req, res) {
+    const assessment = await assessmentQuestionService.updateAssessment(
+        req.user,
+        req.params.id,
+        req.body,
+        req.id
+    );
+    return sendSuccess(res, { statusCode: 200, message: "Assessment updated", data: { assessment } });
+}
+
+async function listAssessmentQuestions(req, res) {
+    const result = await assessmentQuestionService.listQuestions(req.validatedQuery || {});
+    return sendPaginated(res, result);
+}
+
+async function generateAssessmentQuestions(req, res) {
+    const data = await assessmentQuestionService.generateQuestionsWithAi(
+        req.user,
+        req.body,
+        req.id
+    );
+    return sendCreated(
+        res,
+        data,
+        `Generated ${data.createdCount} question(s) queued for mandatory Super Admin review`
+    );
+}
+
+async function createAssessmentQuestion(req, res) {
+    const question = await assessmentQuestionService.createManualQuestion(req.user, req.body, req.id);
+    return sendCreated(res, { question }, "Assessment question created");
+}
+
+async function updateAssessmentQuestion(req, res) {
+    const question = await assessmentQuestionService.updateQuestion(
+        req.user,
+        req.params.id,
+        req.body,
+        req.id
+    );
+    return sendSuccess(res, { statusCode: 200, message: "Assessment question updated", data: { question } });
+}
+
+async function deleteAssessmentQuestion(req, res) {
+    const data = await assessmentQuestionService.deleteGlobalQuestion(req.user, req.params.id, req.id);
+    return sendSuccess(res, { statusCode: 200, message: "Global question deleted", data });
+}
+
+async function getAssessmentAnalytics(_req, res) {
+    const data = await assessmentQuestionService.getPlatformAssessmentAnalytics();
+    return sendSuccess(res, { statusCode: 200, data });
+}
+
+async function getAssessmentDiscounts(req, res) {
+    const data = await assessmentQuestionService.getDiscountsOverview(req.validatedQuery || {});
+    return sendSuccess(res, { statusCode: 200, data });
+}
+
+async function getAssessmentConfiguration(_req, res) {
+    const configuration = await assessmentQuestionService.getAssessmentConfiguration();
+    return sendSuccess(res, { statusCode: 200, data: { configuration } });
+}
+
+async function updateAssessmentConfiguration(req, res) {
+    const configuration = await assessmentQuestionService.updateAssessmentConfiguration(
+        req.user,
+        req.body,
+        req.id
+    );
+    return sendSuccess(res, {
+        statusCode: 200,
+        message: "Assessment configuration updated",
+        data: { configuration }
+    });
+}
+
 async function listAuditLogs(req, res) {
     const result = await superAdminService.listAuditLogs(req.validatedQuery);
     return sendPaginated(res, result);
@@ -203,6 +285,17 @@ module.exports = {
     getUsage,
     listUsageEvents,
     getAssessments,
+    createAssessment,
+    updateAssessment,
+    listAssessmentQuestions,
+    generateAssessmentQuestions,
+    createAssessmentQuestion,
+    updateAssessmentQuestion,
+    deleteAssessmentQuestion,
+    getAssessmentAnalytics,
+    getAssessmentDiscounts,
+    getAssessmentConfiguration,
+    updateAssessmentConfiguration,
     listAuditLogs,
     exportAuditLogs,
     getSettings,

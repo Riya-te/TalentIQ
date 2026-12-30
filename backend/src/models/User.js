@@ -3,6 +3,21 @@ const mongoose = require("mongoose");
 const USER_ROLES = ["super_admin", "admin", "recruiter", "candidate"];
 const USER_STATUSES = ["active", "suspended", "inactive"];
 
+const DEFAULT_RECRUITER_PERMISSIONS = {
+    canAssignAssessments: true,
+    canViewAssessmentResults: true,
+    canManageOrgAssessments: false
+};
+
+const recruiterPermissionsSchema = new mongoose.Schema(
+    {
+        canAssignAssessments: { type: Boolean, default: true },
+        canViewAssessmentResults: { type: Boolean, default: true },
+        canManageOrgAssessments: { type: Boolean, default: false }
+    },
+    { _id: false }
+);
+
 const profileSchema = new mongoose.Schema(
     {
         phone: { type: String, trim: true, maxlength: 30, default: "" },
@@ -67,6 +82,10 @@ const userSchema = new mongoose.Schema(
         lastLoginAt: {
             type: Date,
             default: null
+        },
+        permissions: {
+            type: recruiterPermissionsSchema,
+            default: () => ({ ...DEFAULT_RECRUITER_PERMISSIONS })
         }
     },
     {
@@ -98,5 +117,6 @@ const User = mongoose.model("User", userSchema);
 module.exports = {
     User,
     USER_ROLES,
-    USER_STATUSES
+    USER_STATUSES,
+    DEFAULT_RECRUITER_PERMISSIONS
 };

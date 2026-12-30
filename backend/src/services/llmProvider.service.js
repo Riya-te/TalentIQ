@@ -88,7 +88,7 @@ function isConfigured() {
  * Passes the API key via the x-goog-api-key header (never in query string or responses).
  * Does NOT silently substitute another model if the configured model is missing or unavailable.
  */
-async function callGeminiGenerateContent({ systemInstruction, messages, config, signal, meta = {} }) {
+async function callGeminiGenerateContent({ systemInstruction, messages, config, signal, meta = {}, responseMimeType = "", maxOutputTokens = MAX_OUTPUT_TOKENS }) {
     const { apiKey, model, baseUrl, timeoutMs } = config;
     const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
     const startedAt = Date.now();
@@ -135,7 +135,8 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
     }
 
     const generationConfig = {
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxOutputTokens: Math.min(Math.max(256, Number(maxOutputTokens) || MAX_OUTPUT_TOKENS), 4096),
+        ...(responseMimeType ? { responseMimeType } : {}),
         ...(config.thinkingLevel
             ? { thinkingConfig: { thinkingLevel: config.thinkingLevel } }
             : {})
@@ -358,7 +359,7 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
  * Provider-agnostic entry point so additional LLM providers can be added later
  * without changing controllers, routes, or chat persistence logic.
  */
-async function generateReply({ systemInstruction, messages, signal, meta = {} }) {
+async function generateReply({ systemInstruction, messages, signal, meta = {}, responseMimeType = "", maxOutputTokens = MAX_OUTPUT_TOKENS }) {
     const config = getLlmConfig();
 
     if (!config.provider) {
@@ -389,7 +390,7 @@ async function generateReply({ systemInstruction, messages, signal, meta = {} })
         );
     }
 
-    return callGeminiGenerateContent({ systemInstruction, messages, config, signal, meta });
+    return callGeminiGenerateContent({ systemInstruction, messages, config, signal, meta, responseMimeType, maxOutputTokens });
 }
 
 module.exports = {

@@ -6,8 +6,11 @@ export const paymentsService = {
     return data.data;
   },
 
-  async createOrder(planId = 'premium_monthly') {
-    const { data } = await api.post('/payments/create-order', { planId });
+  async createOrder(planId = 'premium_monthly', couponCode = '') {
+    const payload = { planId };
+    const trimmed = String(couponCode || '').trim().toUpperCase();
+    if (trimmed) payload.couponCode = trimmed;
+    const { data } = await api.post('/payments/create-order', payload);
     return data.data;
   },
 
