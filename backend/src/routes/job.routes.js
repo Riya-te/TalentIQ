@@ -3,6 +3,7 @@ const jobController = require("../controllers/job.controller");
 const applicationController = require("../controllers/application.controller");
 const authenticate = require("../middleware/authenticate");
 const authorize = require("../middleware/authorize");
+const { requireRecruiterPermission } = require("../middleware/requireRecruiterPermission");
 const validate = require("../middleware/validate");
 const {
     jobIdParamSchema,
@@ -39,6 +40,7 @@ router.post(
     "/",
     authenticate,
     authorize("admin", "recruiter"),
+    requireRecruiterPermission("canManageJobs"),
     validate({ body: createJobSchema }),
     jobController.createJob
 );
@@ -71,6 +73,7 @@ router.patch(
     "/:jobId",
     authenticate,
     authorize("admin", "recruiter"),
+    requireRecruiterPermission("canManageJobs"),
     validate({ params: jobIdParamSchema, body: updateJobSchema }),
     jobController.updateJob
 );
@@ -78,6 +81,7 @@ router.patch(
     "/:jobId/status",
     authenticate,
     authorize("admin", "recruiter"),
+    requireRecruiterPermission("canManageJobs"),
     validate({ params: jobIdParamSchema, body: updateJobStatusSchema }),
     jobController.updateJobStatus
 );
@@ -85,6 +89,7 @@ router.delete(
     "/:jobId",
     authenticate,
     authorize("admin", "recruiter"),
+    requireRecruiterPermission("canManageJobs"),
     validate({ params: jobIdParamSchema }),
     jobController.deleteJob
 );

@@ -114,36 +114,13 @@ export function CandidateAssessmentsPage() {
         </div>
       </PageBanner>
 
-      {/* Assigned by hiring organizations */}
-      {assignedList.length > 0 && (
-        <Card className="border-indigo-200 bg-indigo-50/30">
-          <CardHeader title="Assigned by Hiring Organizations" description="Complete these organization assessments before their deadline. Organization tests do not generate platform discount coupons." />
-          <CardBody className="grid gap-4 md:grid-cols-2">
-            {assignedList.map((item) => (
-              <div key={item.assignmentId || item._id} className="rounded-xl border border-indigo-200 bg-white p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-bold text-[#0B1020]">{item.title}</p>
-                    <p className="text-xs text-slate-500">{item.organizationName} · {getSubjectLabel(item.subject)}</p>
-                  </div>
-                  <Badge tone="indigo" className="capitalize">{item.difficulty}</Badge>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-600">
-                  <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{Math.round((item.durationSeconds || 0) / 60)} min</span>
-                  <span>{item.totalQuestions} questions</span>
-                  {item.deadlineAt && <span>Due: {formatDateTime(item.deadlineAt)}</span>}
-                </div>
-                <div className="mt-4 flex justify-end">
-                  <Button size="sm" onClick={() => openStartModal(item)}>
-                    <PlayCircle className="h-3.5 w-3.5" />
-                    {item.activeAttemptId ? 'Resume Assessment' : 'View Rules & Start'}
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
-      )}
+      {/* Section A: TalentIQ AI Skill Assessments */}
+      <div className="rounded-xl border border-blue-100 bg-white px-5 py-4">
+        <h2 className="text-sm font-bold text-[#0B1020]">A. TalentIQ AI Skill Assessments</h2>
+        <p className="mt-0.5 text-xs text-slate-600">
+          Platform-wide skill evaluations with performance history, skill-gap breakdown, and merit-based discount eligibility for TalentIQ Premium (₹199 / 30 days).
+        </p>
+      </div>
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
@@ -234,6 +211,49 @@ export function CandidateAssessmentsPage() {
           ))}
         </div>
       )}
+
+      {/* Section B: Recruiter-Assigned Hiring Assessments (ALWAYS visible with explicit empty state) */}
+      <Card className="border-indigo-200 bg-indigo-50/30">
+        <CardHeader
+          title="B. Recruiter-Assigned Hiring Assessments"
+          description="Connected to company job applications and assigned by recruiters for hiring evaluation. Results are shared only with authorized hiring personnel — these tests NEVER generate TalentIQ Premium discount coupons."
+        />
+        <CardBody>
+          {assignedList.length === 0 ? (
+            <EmptyState
+              icon={Clock}
+              title="No hiring assessments assigned yet"
+              description="When a recruiter assigns a company screening assessment for one of your job applications, it will appear here with its deadline."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {assignedList.map((item) => (
+                <div key={item.assignmentId || item._id} className="rounded-xl border border-indigo-200 bg-white p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-[#0B1020]">{item.title}</p>
+                      <p className="text-xs text-slate-500">{item.organizationName} · {getSubjectLabel(item.subject)}</p>
+                    </div>
+                    <Badge tone="indigo" className="capitalize">{item.difficulty}</Badge>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-600">
+                    <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{Math.round((item.durationSeconds || 0) / 60)} min</span>
+                    <span>{item.totalQuestions} questions</span>
+                    {item.deadlineAt && <span>Due: {formatDateTime(item.deadlineAt)}</span>}
+                  </div>
+                  <p className="mt-2 text-[11px] font-medium text-indigo-700">Hiring evaluation only · No Premium discount eligibility</p>
+                  <div className="mt-4 flex justify-end">
+                    <Button size="sm" onClick={() => openStartModal(item)}>
+                      <PlayCircle className="h-3.5 w-3.5" />
+                      {item.activeAttemptId ? 'Resume Assessment' : 'View Rules & Start'}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardBody>
+      </Card>
 
       {/* Instructions & Consent Modal */}
       {selected && (

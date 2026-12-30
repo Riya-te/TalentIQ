@@ -30,7 +30,7 @@ import { CandidateAssessmentsPage } from './pages/candidate/CandidateAssessments
 import { CandidateAssessmentAttemptPage } from './pages/candidate/CandidateAssessmentAttemptPage';
 import { CandidateAssessmentResultPage } from './pages/candidate/CandidateAssessmentResultPage';
 import { CandidateAssessmentPerformancePage } from './pages/candidate/CandidateAssessmentPerformancePage';
-import { AdminAssessmentsPage } from './pages/admin/AdminAssessmentsPage';
+import { AdminHiringOversightPage } from './pages/admin/AdminHiringOversightPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
 import { AdminBillingPage } from './pages/admin/AdminBillingPage';
 import { RecruiterAssessmentsPage } from './pages/recruiter/RecruiterAssessmentsPage';
@@ -179,7 +179,8 @@ export default function App() {
               <Route path="organization" element={<AdminOrganizationPage />} />
               <Route path="members" element={<AdminMembersPage />} />
               <Route path="invitations" element={<AdminInvitationsPage />} />
-              <Route path="assessments" element={<AdminAssessmentsPage />} />
+              <Route path="assessments" element={<Navigate to="/admin/hiring-oversight" replace />} />
+              <Route path="hiring-oversight" element={<AdminHiringOversightPage />} />
               <Route path="reports" element={<AdminReportsPage />} />
               <Route path="billing" element={<AdminBillingPage />} />
               <Route path="jobs" element={<RecruiterJobsPage heading="Organization Jobs" />} />

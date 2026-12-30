@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Briefcase, CheckCircle2, Users } from 'lucide-react';
+import { BarChart3, Briefcase, CheckCircle2, Download, Users } from 'lucide-react';
 import { reportsService } from '../../services/reports.service';
+import { assessmentsService } from '../../services/assessments.service';
 import { extractErrorMessage } from '../../services/api';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { ErrorState, ListSkeleton } from '../../components/ui/Feedback';
 import { PageBanner } from '../../components/ui/MotionPrimitives';
 
@@ -54,6 +56,16 @@ export function AdminReportsPage() {
         eyebrow="Organization Analytics"
         title="Hiring & Team Reports"
         description="Company-wide hiring funnel, recruiter productivity, assessment throughput, and interview metrics scoped strictly to your organization."
+        action={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => assessmentsService.exportOrgAnalyticsCsv()}
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export Assessment CSV
+          </Button>
+        }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

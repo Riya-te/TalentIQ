@@ -441,4 +441,126 @@ describe("Platform Hierarchy, Interviews, Policies & Consolidated Reports", () =
         expect(beta.hiredCount).toBe(1);
         expect((await request(app).get("/api/v1/super-admin/reports/organizations").set("Authorization", bearer(adminA))).status).toBe(403);
     });
+
+    test("Legacy recruiter retains canManageJobs default; revocation takes effect immediately; Admin blocked from recruiter-only authoring APIs", async () => {
+        const legacyRecruiter = {
+            _id: mockOid(), fullName: "Legacy Rec", email: "legacy@acme.test", role: "recruiter", status: "active", tokenVersion: 0, organizationId: orgA._id
+            // Intentionally NO `permissions` property (legacy DB document)
+        };
+        mockStore.users.set(String(legacyRecruiter._id), legacyRecruiter);
+
+        const jobPayload = {
+            title: "Senior Platform Engineer",
+            description: "Own Kubernetes, Terraform, CI/CD, observability, and cloud reliability across AWS production workloads.",
+            experienceLevel: "senior",
+            employmentType: "full_time",
+            workplaceType: "remote",
+            location: "Bengaluru, India",
+            requiredSkills: ["Kubernetes", "AWS"]
+        };
+
+        // Legacy recruiter allowed to create job via backward-compatible default
+        const okCreate = await request(app)
+            .post("/api/v1/jobs")
+            .set("Authorization", bearer(legacyRecruiter))
+            .send(jobPayload);
+        expect(okCreate.status).toBe(201);
+
+        // Org Admin revokes canManageJobs — takes effect immediately on next request
+        const revoke = await request(app)
+            .patch(`/api/v1/organization/members/${legacyRecruiter._id}/permissions`)
+            .set("Authorization", bearer(adminA))
+            .send({ canManageJobs: false });
+        expect(revoke.status).toBe(200);
+
+        const blockedCreate = await request(app)
+            .post("/api/v1/jobs")
+            .set("Authorization", bearer(legacyRecruiter))
+            .send(jobPayload);
+        expect(blockedCreate.status).toBe(403);
+        expect(blockedCreate.body.error.code).toBe("PERMISSION_DENIED");
+
+        // Org Admin retains full org job management permissions
+        const adminCreate = await request(app)
+            .post("/api/v1/jobs")
+            .set("Authorization", bearer(adminA))
+            .send(jobPayload);
+        expect(adminCreate.status).toBe(201);
+
+        // Org Admin CANNOT call recruiter-only assessment authoring endpoints
+        expect((await request(app).get("/api/v1/recruiter/assessments/library/questions").set("Authorization", bearer(adminA))).status).toBe(403);
+        expect((await request(app).post("/api/v1/recruiter/assessments/questions").set("Authorization", bearer(adminA)).send({
+            subject: "aws", topic: "EC2", difficulty: "beginner", questionText: "What is EC2?", options: ["A", "B", "C", "D"], correctOptionIndex: 0, explanation: "Compute."
+        })).status).toBe(403);
+        expect((await request(app).post("/api/v1/recruiter/assessments").set("Authorization", bearer(adminA)).send({
+            title: "Admin Blocked", subject: "aws", difficulty: "beginner", durationSeconds: 600, totalQuestions: 5, questionIds: [String(globalQ._id)]
+        })).status).toBe(403);
+    });
+
+    test("Recruiter publishes independently when approval disabled; Org Admin approves draft when enabled; Org B strictly isolated", async () => {
+        const qIds = [String(globalQ._id)];
+        for (let i = 2; i <= 5; i += 1) {
+            const q = {
+                _id: mockOid(), scope: "organization", organizationId: orgA._id, subject: "aws", category: "cloud_devops",
+                topic: `Topic ${i}`, difficulty: "beginner", questionText: `Unique AWS Q${i}?`,
+                options: ["A", "B", "C", "D"], correctOptionIndex: 0, explanation: "Exp", status: "approved", source: "manual"
+            };
+            mockStore.questions.set(String(q._id), q);
+            qIds.push(String(q._id));
+        }
+
+        // Default policy: requireOrgAdminPublishApproval is false -> recruiter publishes independently
+        const pubOk = await request(app)
+            .post("/api/v1/recruiter/assessments")
+            .set("Authorization", bearer(recruiterA))
+            .send({
+                title: "Independent Publish", subject: "aws", difficulty: "beginner",
+                durationSeconds: 600, totalQuestions: 5, questionIds: qIds, status: "published"
+            });
+        expect(pubOk.status).toBe(201);
+        expect(pubOk.body.data.assessment.status).toBe("published");
+        expect(pubOk.body.data.assessment.createdByRole).toBe("recruiter");
+
+        // Enable approval policy -> recruiter saves draft, Org Admin approves publication
+        await request(app)
+            .patch("/api/v1/organization/policies")
+            .set("Authorization", bearer(adminA))
+            .send({ requireOrgAdminPublishApproval: true });
+
+        const draft = await request(app)
+            .post("/api/v1/recruiter/assessments")
+            .set("Authorization", bearer(recruiterA))
+            .send({
+                title: "Needs Approval", subject: "aws", difficulty: "beginner",
+                durationSeconds: 600, totalQuestions: 5, questionIds: qIds, status: "draft"
+            });
+        expect(draft.status).toBe(201);
+
+        const adminApprove = await request(app)
+            .patch(`/api/v1/organization/assessments/${draft.body.data.assessment._id}`)
+            .set("Authorization", bearer(adminA))
+            .send({ status: "published" });
+        expect(adminApprove.status).toBe(200);
+        expect(adminApprove.body.data.assessment.status).toBe("published");
+
+        // Cross-org isolation: Org B Admin cannot see Org A's assessment or reports
+        const adminB = { _id: mockOid(), fullName: "Beta Admin", email: "admin@beta.test", role: "admin", status: "active", tokenVersion: 0, organizationId: orgB._id };
+        mockStore.users.set(String(adminB._id), adminB);
+
+        const orgBAssessments = await request(app)
+            .get("/api/v1/organization/assessments")
+            .set("Authorization", bearer(adminB));
+        expect(orgBAssessments.status).toBe(200);
+        expect(orgBAssessments.body.data.assessments).toHaveLength(0);
+
+        const orgBReport = await request(app)
+            .get("/api/v1/organization/reports")
+            .set("Authorization", bearer(adminB));
+        expect(orgBReport.status).toBe(200);
+        expect(orgBReport.body.data.summary.totalJobs).toBe(0);
+        expect(orgBReport.body.data.summary.totalApplications).toBe(1); // Only Org B's appB
+        expect(JSON.stringify(orgBReport.body)).not.toContain("Cloud Engineer");
+        expect(JSON.stringify(orgBReport.body)).not.toContain("correctOptionIndex");
+        expect(JSON.stringify(orgBReport.body)).not.toContain("Confidential");
+    });
 });

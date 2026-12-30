@@ -441,6 +441,41 @@ export function RecruiterAssessmentsPage() {
                   <div className="flex items-center gap-1.5">
                     <Badge tone="neutral">{a.createdByRole || 'org'}</Badge>
                     <Badge tone={a.status === 'published' ? 'green' : 'amber'}>{a.status}</Badge>
+                    {perms.canManageOrgAssessments && (
+                      a.status === 'published' ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={async () => {
+                            try {
+                              await assessmentsService.updateRecruiterAssessment(a._id, { status: 'inactive' });
+                              toast.success(`Deactivated "${a.title}".`);
+                              loadCore();
+                            } catch (err) {
+                              toast.error(extractErrorMessage(err, 'Unable to deactivate assessment.'));
+                            }
+                          }}
+                        >
+                          Deactivate
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={async () => {
+                            try {
+                              await assessmentsService.updateRecruiterAssessment(a._id, { status: 'published' });
+                              toast.success(`Published "${a.title}".`);
+                              loadCore();
+                            } catch (err) {
+                              toast.error(extractErrorMessage(err, 'Unable to publish (check if Org Admin approval is required).'));
+                            }
+                          }}
+                        >
+                          Publish
+                        </Button>
+                      )
+                    )}
                   </div>
                 </div>
               ))}

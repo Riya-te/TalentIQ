@@ -164,9 +164,9 @@ export function SuperAdminAssessmentsPage() {
   return (
     <div className="space-y-6">
       <PageBanner
-        eyebrow="Global Assessment Control"
-        title="Global Question Bank & Assessments"
-        description="Super Admin exclusively manages Gemini AI question generation, mandatory review/approval, global rules, and merit discount thresholds."
+        eyebrow="Platform Library Governance · Not Company Hiring"
+        title="Platform Assessments & Global Question Bank"
+        description="Super Admin governs TalentIQ's global AI Question Bank (mandatory review & approval), platform-wide Candidate AI Skill Assessments, and merit-based ₹199 Premium discount rules. Company hiring assessments are operated independently by Recruiters."
       />
 
       <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-1 w-fit">

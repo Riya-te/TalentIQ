@@ -19,7 +19,9 @@ const idParam = z.object({ id: z.string().regex(objectIdRegex, "Invalid ID") });
 const attemptIdParam = z.object({ attemptId: z.string().regex(objectIdRegex, "Invalid attempt ID") });
 
 const router = express.Router();
-router.use(authenticate, authorize("recruiter", "admin"));
+// Recruiter-exclusive authoring, library browsing, assignment & evaluation endpoints.
+// Organization Admin retains read-only oversight & optional draft publish approval via /api/v1/organization/assessments.
+router.use(authenticate, authorize("recruiter"));
 
 // Optional Global Question Bank preview (strictly answer-hidden, permission & org-policy gated)
 router.get(

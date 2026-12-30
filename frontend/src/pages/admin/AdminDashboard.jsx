@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Briefcase, Building2, MailPlus, Users } from 'lucide-react';
 import { organizationsService } from '../../services/organizations.service';
 import { jobsService } from '../../services/jobs.service';
+import { assessmentsService } from '../../services/assessments.service';
 import { recruiterIntelligenceService } from '../../services/recruiterIntelligence.service';
 import { extractErrorMessage } from '../../services/api';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
@@ -19,6 +20,7 @@ export function AdminDashboard() {
   const [jobsMeta, setJobsMeta] = useState({});
   const [recentJobs, setRecentJobs] = useState([]);
   const [analytics, setAnalytics] = useState(null);
+  const [assessmentSummary, setAssessmentSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -26,12 +28,13 @@ export function AdminDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [orgData, membersData, invData, jobsData, analyticsData] = await Promise.all([
+      const [orgData, membersData, invData, jobsData, analyticsData, assessData] = await Promise.all([
         organizationsService.get(),
         organizationsService.listMembers(),
         organizationsService.listInvitations(),
         jobsService.listManage({ page: 1, limit: 5 }),
         recruiterIntelligenceService.getAnalytics().catch(() => null),
+        assessmentsService.getOrgAnalytics().catch(() => null),
       ]);
       setOrg(orgData);
       setMembers(membersData);
@@ -39,6 +42,7 @@ export function AdminDashboard() {
       setRecentJobs(jobsData.items);
       setJobsMeta(jobsData.meta);
       setAnalytics(analyticsData);
+      setAssessmentSummary(assessData);
     } catch (err) {
       setError(extractErrorMessage(err, 'Unable to load admin dashboard.'));
     } finally {
@@ -124,10 +128,10 @@ export function AdminDashboard() {
               description="Aggregated counts across your organization’s jobs (private recruiter notes excluded)."
               action={
                 <Link
-                  to="/recruiter/intelligence"
+                  to="/admin/hiring-oversight"
                   className="inline-flex items-center gap-1 text-sm font-semibold text-[#3563F6] hover:underline"
                 >
-                  Open Intelligence <ArrowRight className="h-3.5 w-3.5" />
+                  Hiring Oversight <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               }
             />
@@ -192,6 +196,36 @@ export function AdminDashboard() {
             </CardBody>
           </Card>
         </div>
+      )}
+
+      {assessmentSummary && (
+        <Card className="shadow-[0_10px_30px_-20px_rgba(11,16,32,0.2)]">
+          <CardHeader
+            title="Recruiter Assessment Oversight"
+            description="Read-only summary of company hiring assessments operated by your recruiters."
+            action={
+              <Link
+                to="/admin/hiring-oversight"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-[#3563F6] hover:underline"
+              >
+                View Oversight <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            }
+          />
+          <CardBody className="grid gap-4 sm:grid-cols-4">
+            {[
+              { label: 'Total Assessments', value: assessmentSummary.totalAssessments ?? 0 },
+              { label: 'Assignments Done', value: `${assessmentSummary.completedAttempts ?? 0} / ${assessmentSummary.totalAssignments ?? 0}` },
+              { label: 'Average Score', value: `${assessmentSummary.averageScore ?? 0}%` },
+              { label: 'Pass Rate', value: `${assessmentSummary.passRate ?? 0}%` },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl border border-slate-100 bg-[#F5F7FC]/70 p-3.5">
+                <p className="text-[11px] font-medium text-slate-500">{item.label}</p>
+                <p className="mt-1 text-xl font-bold text-[#0B1020] tabular-nums">{item.value}</p>
+              </div>
+            ))}
+          </CardBody>
+        </Card>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
