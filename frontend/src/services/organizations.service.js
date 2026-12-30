@@ -31,6 +31,26 @@ export const organizationsService = {
     return data.data?.member;
   },
 
+  async updateMemberPermissions(memberId, permissions) {
+    const { data } = await api.patch(`/organization/members/${memberId}/permissions`, permissions);
+    return data.data?.member;
+  },
+
+  async getReports() {
+    const { data } = await api.get('/organization/reports');
+    return data.data;
+  },
+
+  async getBilling() {
+    const { data } = await api.get('/organization/billing');
+    return data.data;
+  },
+
+  async updatePolicies(policies) {
+    const { data } = await api.patch('/organization/policies', policies);
+    return data.data?.policies;
+  },
+
   async listInvitations() {
     const { data } = await api.get('/organization/invitations');
     return data.data?.invitations || [];

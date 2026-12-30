@@ -1,6 +1,7 @@
 const express = require("express");
 const organizationController = require("../controllers/organization.controller");
 const assessmentController = require("../controllers/assessment.controller");
+const reportsController = require("../controllers/reports.controller");
 const authenticate = require("../middleware/authenticate");
 const authorize = require("../middleware/authorize");
 const validate = require("../middleware/validate");
@@ -11,7 +12,10 @@ const {
     updateMemberStatusSchema,
     updateMemberRoleSchema
 } = require("../validators/organization.validator");
-const { updateRecruiterPermissionsSchema } = require("../validators/assessment.validator");
+const {
+    updateRecruiterPermissionsSchema,
+    updateOrgPoliciesSchema
+} = require("../validators/assessment.validator");
 
 const router = express.Router();
 
@@ -20,6 +24,13 @@ router.use(authenticate, authorize("admin"));
 
 router.get("/", organizationController.getOrganization);
 router.get("/overview", organizationController.getOrganizationOverview);
+router.get("/reports", reportsController.getOrganizationReport);
+router.get("/billing", reportsController.getOrganizationBilling);
+router.patch(
+    "/policies",
+    validate({ body: updateOrgPoliciesSchema }),
+    reportsController.updateOrganizationPolicies
+);
 router.patch(
     "/",
     validate({ body: updateOrganizationSchema }),

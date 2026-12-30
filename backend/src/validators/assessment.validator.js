@@ -152,12 +152,58 @@ const createAssignmentSchema = z
 
 const updateRecruiterPermissionsSchema = z
     .object({
+        canManageJobs: z.boolean().optional(),
+        canCreateQuestions: z.boolean().optional(),
+        canBrowseGlobalLibrary: z.boolean().optional(),
         canAssignAssessments: z.boolean().optional(),
         canViewAssessmentResults: z.boolean().optional(),
         canManageOrgAssessments: z.boolean().optional()
     })
     .strict()
     .refine((data) => Object.keys(data).length > 0, "At least one permission flag must be provided");
+
+const updateOrgPoliciesSchema = z
+    .object({
+        allowGlobalQuestionLibrary: z.boolean().optional(),
+        requireOrgAdminPublishApproval: z.boolean().optional(),
+        defaultPassingPercentage: z.coerce.number().min(0).max(100).optional()
+    })
+    .strict()
+    .refine((data) => Object.keys(data).length > 0, "At least one policy field must be provided");
+
+const createInterviewSchema = z
+    .object({
+        applicationId: z.string().regex(objectIdRegex, "Invalid application ID"),
+        roundName: z.string().trim().min(2).max(120),
+        scheduledAt: z.string().datetime({ offset: true }),
+        durationMinutes: z.coerce.number().int().min(15).max(240).default(45),
+        mode: z.enum(["online", "onsite", "phone"]).default("online"),
+        meetingLinkOrLocation: z.string().trim().max(500).optional(),
+        interviewerIds: z.array(z.string().regex(objectIdRegex, "Invalid interviewer ID")).max(10).optional()
+    })
+    .strict();
+
+const updateInterviewSchema = z
+    .object({
+        roundName: z.string().trim().min(2).max(120).optional(),
+        scheduledAt: z.string().datetime({ offset: true }).optional(),
+        durationMinutes: z.coerce.number().int().min(15).max(240).optional(),
+        mode: z.enum(["online", "onsite", "phone"]).optional(),
+        meetingLinkOrLocation: z.string().trim().max(500).optional(),
+        status: z.enum(["scheduled", "completed", "cancelled", "rescheduled"]).optional()
+    })
+    .strict()
+    .refine((data) => Object.keys(data).length > 0, "At least one field must be provided");
+
+const interviewFeedbackSchema = z
+    .object({
+        rating: z.coerce.number().int().min(1).max(5),
+        strengths: z.string().trim().max(1000).optional(),
+        concerns: z.string().trim().max(1000).optional(),
+        recommendation: z.enum(["strong_hire", "hire", "hold", "no_hire"]),
+        notes: z.string().trim().max(2000).optional()
+    })
+    .strict();
 
 const listPublicAssessmentsQuerySchema = z.object({
     category: z.enum(CATEGORY_KEYS).optional(),
@@ -214,6 +260,10 @@ module.exports = {
     orgCreateAssessmentSchema,
     createAssignmentSchema,
     updateRecruiterPermissionsSchema,
+    updateOrgPoliciesSchema,
+    createInterviewSchema,
+    updateInterviewSchema,
+    interviewFeedbackSchema,
     listPublicAssessmentsQuerySchema,
     startAttemptSchema,
     saveAnswersSchema,

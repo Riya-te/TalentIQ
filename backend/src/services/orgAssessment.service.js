@@ -23,7 +23,19 @@ function escapeRegex(value) {
  * Browse Super Admin-approved GLOBAL questions only.
  * STRICT SECURITY: correctOptionIndex and explanation are NEVER selected/returned in library previews.
  */
-async function listGlobalLibraryQuestions(query = {}) {
+async function listGlobalLibraryQuestions(query = {}, actor = null) {
+    // Allow Organization Admin to disable the optional global library for their org
+    if (actor && actor.role === "recruiter") {
+        const { Organization } = require("../models/Organization");
+        const org = await Organization.findById(actor.organizationId).select("policies").lean();
+        if (org?.policies?.allowGlobalQuestionLibrary === false) {
+            throw AppError.forbidden(
+                "Your Organization Admin has disabled browsing the global question library.",
+                "GLOBAL_LIBRARY_DISABLED"
+            );
+        }
+    }
+
     const { page, limit, skip } = parsePagination(query, { defaultLimit: 20, maxLimit: 100 });
     const filter = {
         scope: "global",
@@ -270,6 +282,18 @@ async function getOrgAssessment(actor, assessmentId) {
     return assessment;
 }
 
+async function assertRecruiterCanPublish(organizationId, actor, isPublishing) {
+    if (!isPublishing || !actor || actor.role !== "recruiter") return;
+    const { Organization } = require("../models/Organization");
+    const org = await Organization.findById(organizationId).select("policies").lean();
+    if (org?.policies?.requireOrgAdminPublishApproval === true) {
+        throw AppError.forbidden(
+            "Organization Admin approval is required before recruiters can publish assessments.",
+            "ORG_ADMIN_APPROVAL_REQUIRED"
+        );
+    }
+}
+
 async function createOrgAssessment(actor, data, requestId = "") {
     const organizationId = requireOrganizationId(actor);
     const category = getCategoryForSubject(data.subject);
@@ -280,12 +304,13 @@ async function createOrgAssessment(actor, data, requestId = "") {
     const config = await getAssessmentConfiguration();
     const passing = data.passingPercentage ?? config.defaultPassingPercentage ?? 70;
     const isPublishing = data.status === "published";
+    await assertRecruiterCanPublish(organizationId, actor, isPublishing);
     const validatedIds = await assertOrgQuestionsAllowed(organizationId, data.questionIds, data.totalQuestions, isPublishing);
 
     const assessment = await Assessment.create({
         scope: "organization",
         organizationId,
-        createdByRole: "admin",
+        createdByRole: actor.role === "admin" ? "admin" : "recruiter",
         visibility: data.visibility || "org_assigned",
         jobId: data.jobId || null,
         title: data.title,
@@ -335,6 +360,10 @@ async function updateOrgAssessment(actor, assessmentId, data, requestId = "") {
     const nextStatus = data.status !== undefined ? data.status : assessment.status;
     const nextIds = data.questionIds !== undefined ? data.questionIds : assessment.questionIds;
     const nextTotal = data.totalQuestions !== undefined ? data.totalQuestions : assessment.totalQuestions;
+
+    if (nextStatus === "published" && assessment.status !== "published") {
+        await assertRecruiterCanPublish(organizationId, actor, true);
+    }
 
     if (nextStatus === "published" || data.questionIds !== undefined) {
         assessment.questionIds = await assertOrgQuestionsAllowed(
@@ -602,6 +631,9 @@ async function updateRecruiterPermissions(actor, memberId, permissions, requestI
 
     const current = { ...DEFAULT_RECRUITER_PERMISSIONS, ...(member.permissions || {}) };
     member.permissions = {
+        canManageJobs: permissions.canManageJobs ?? current.canManageJobs,
+        canCreateQuestions: permissions.canCreateQuestions ?? current.canCreateQuestions,
+        canBrowseGlobalLibrary: permissions.canBrowseGlobalLibrary ?? current.canBrowseGlobalLibrary,
         canAssignAssessments: permissions.canAssignAssessments ?? current.canAssignAssessments,
         canViewAssessmentResults: permissions.canViewAssessmentResults ?? current.canViewAssessmentResults,
         canManageOrgAssessments: permissions.canManageOrgAssessments ?? current.canManageOrgAssessments

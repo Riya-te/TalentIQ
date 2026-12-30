@@ -92,10 +92,34 @@ export const assessmentsService = {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 
-  // Recruiter APIs
+  // Recruiter APIs (permission-gated primary operator)
+  async listRecruiterLibrary(params = {}) {
+    const { data } = await api.get('/recruiter/assessments/library/questions', { params });
+    return { items: data.data || [], meta: data.meta || {} };
+  },
+  async listRecruiterQuestions(params = {}) {
+    const { data } = await api.get('/recruiter/assessments/questions', { params });
+    return { items: data.data || [], meta: data.meta || {} };
+  },
+  async createRecruiterQuestion(payload) {
+    const { data } = await api.post('/recruiter/assessments/questions', payload);
+    return data.data?.question;
+  },
+  async updateRecruiterQuestion(id, payload) {
+    const { data } = await api.patch(`/recruiter/assessments/questions/${id}`, payload);
+    return data.data?.question;
+  },
   async listRecruiterAssessments() {
     const { data } = await api.get('/recruiter/assessments');
     return data.data?.assessments || [];
+  },
+  async createRecruiterAssessment(payload) {
+    const { data } = await api.post('/recruiter/assessments', payload);
+    return data.data?.assessment;
+  },
+  async updateRecruiterAssessment(id, payload) {
+    const { data } = await api.patch(`/recruiter/assessments/${id}`, payload);
+    return data.data?.assessment;
   },
   async listRecruiterAssignments(params = {}) {
     const { data } = await api.get('/recruiter/assessments/assignments', { params });

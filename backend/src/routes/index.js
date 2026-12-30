@@ -16,6 +16,10 @@ const superAdminRoutes = require("./superAdmin.routes");
 const assessmentRoutes = require("./assessment.routes");
 const orgAssessmentRoutes = require("./orgAssessment.routes");
 const recruiterAssessmentRoutes = require("./recruiterAssessment.routes");
+const interviewRoutes = require("./interview.routes");
+const reportsController = require("../controllers/reports.controller");
+const authenticate = require("../middleware/authenticate");
+const authorize = require("../middleware/authorize");
 
 const router = express.Router();
 
@@ -44,6 +48,8 @@ router.use("/payments", paymentRoutes);
 router.use("/assessments", assessmentRoutes);
 router.use("/organization/assessments", orgAssessmentRoutes);
 router.use("/recruiter/assessments", recruiterAssessmentRoutes);
+router.get("/recruiter/reports", authenticate, authorize("recruiter", "admin"), reportsController.getRecruiterReport);
+router.use("/interviews", interviewRoutes);
 router.use("/super-admin", superAdminRoutes);
 
 // Additional feature routers (interviews, analytics, assistant)

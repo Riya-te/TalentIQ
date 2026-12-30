@@ -24,13 +24,18 @@ import { ResumeIntelligencePage } from './pages/candidate/ResumeIntelligencePage
 import { AICompanionPage } from './pages/candidate/AICompanionPage';
 import { CandidateApplicationsPage } from './pages/candidate/CandidateApplicationsPage';
 import { CandidateApplicationDetailPage } from './pages/candidate/CandidateApplicationDetailPage';
+import { CandidateInterviewsPage } from './pages/candidate/CandidateInterviewsPage';
 import { CandidatePremiumPage } from './pages/candidate/CandidatePremiumPage';
 import { CandidateAssessmentsPage } from './pages/candidate/CandidateAssessmentsPage';
 import { CandidateAssessmentAttemptPage } from './pages/candidate/CandidateAssessmentAttemptPage';
 import { CandidateAssessmentResultPage } from './pages/candidate/CandidateAssessmentResultPage';
 import { CandidateAssessmentPerformancePage } from './pages/candidate/CandidateAssessmentPerformancePage';
 import { AdminAssessmentsPage } from './pages/admin/AdminAssessmentsPage';
+import { AdminReportsPage } from './pages/admin/AdminReportsPage';
+import { AdminBillingPage } from './pages/admin/AdminBillingPage';
 import { RecruiterAssessmentsPage } from './pages/recruiter/RecruiterAssessmentsPage';
+import { RecruiterInterviewsPage } from './pages/recruiter/RecruiterInterviewsPage';
+import { RecruiterReportsPage } from './pages/recruiter/RecruiterReportsPage';
 
 import { RecruiterDashboard } from './pages/recruiter/RecruiterDashboard';
 import { RecruiterIntelligencePage } from './pages/recruiter/RecruiterIntelligencePage';
@@ -102,6 +107,7 @@ export default function App() {
               <Route path="jobs" element={<BrowseJobsPage insideDashboard />} />
               <Route path="applications" element={<CandidateApplicationsPage />} />
               <Route path="applications/:applicationId" element={<CandidateApplicationDetailPage />} />
+              <Route path="interviews" element={<CandidateInterviewsPage />} />
               <Route path="premium" element={<CandidatePremiumPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
@@ -121,6 +127,8 @@ export default function App() {
               <Route path="dashboard" element={<RecruiterDashboard />} />
               <Route path="intelligence" element={<RecruiterIntelligencePage />} />
               <Route path="assessments" element={<RecruiterAssessmentsPage />} />
+              <Route path="interviews" element={<RecruiterInterviewsPage />} />
+              <Route path="reports" element={<RecruiterReportsPage />} />
               <Route path="jobs" element={<RecruiterJobsPage />} />
               <Route path="jobs/create" element={<RecruiterJobFormPage mode="create" />} />
               <Route path="jobs/:jobId" element={<RecruiterJobDetailPage />} />
@@ -172,6 +180,8 @@ export default function App() {
               <Route path="members" element={<AdminMembersPage />} />
               <Route path="invitations" element={<AdminInvitationsPage />} />
               <Route path="assessments" element={<AdminAssessmentsPage />} />
+              <Route path="reports" element={<AdminReportsPage />} />
+              <Route path="billing" element={<AdminBillingPage />} />
               <Route path="jobs" element={<RecruiterJobsPage heading="Organization Jobs" />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>

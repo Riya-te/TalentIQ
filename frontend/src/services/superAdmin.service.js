@@ -22,6 +22,11 @@ export const superAdminService = {
     return data.data;
   },
 
+  async getConsolidatedOrgReport() {
+    const { data } = await api.get('/super-admin/reports/organizations');
+    return data.data?.organizations || [];
+  },
+
   async listPayments(params = {}) {
     const { data } = await api.get('/super-admin/payments', { params });
     return { items: data.data || [], meta: data.meta || {} };

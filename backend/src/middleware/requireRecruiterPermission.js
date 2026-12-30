@@ -3,6 +3,9 @@ const { DEFAULT_RECRUITER_PERMISSIONS } = require("../models/User");
 const { recordAuditLog } = require("./../services/auditLog.service");
 
 const FALLBACK_RECRUITER_PERMISSIONS = {
+    canManageJobs: true,
+    canCreateQuestions: true,
+    canBrowseGlobalLibrary: true,
     canAssignAssessments: true,
     canViewAssessmentResults: true,
     canManageOrgAssessments: false

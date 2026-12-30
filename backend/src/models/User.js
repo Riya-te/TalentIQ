@@ -4,6 +4,9 @@ const USER_ROLES = ["super_admin", "admin", "recruiter", "candidate"];
 const USER_STATUSES = ["active", "suspended", "inactive"];
 
 const DEFAULT_RECRUITER_PERMISSIONS = {
+    canManageJobs: true,
+    canCreateQuestions: true,
+    canBrowseGlobalLibrary: true,
     canAssignAssessments: true,
     canViewAssessmentResults: true,
     canManageOrgAssessments: false
@@ -11,6 +14,9 @@ const DEFAULT_RECRUITER_PERMISSIONS = {
 
 const recruiterPermissionsSchema = new mongoose.Schema(
     {
+        canManageJobs: { type: Boolean, default: true },
+        canCreateQuestions: { type: Boolean, default: true },
+        canBrowseGlobalLibrary: { type: Boolean, default: true },
         canAssignAssessments: { type: Boolean, default: true },
         canViewAssessmentResults: { type: Boolean, default: true },
         canManageOrgAssessments: { type: Boolean, default: false }

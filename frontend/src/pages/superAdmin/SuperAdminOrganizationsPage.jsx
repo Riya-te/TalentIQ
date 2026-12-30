@@ -24,6 +24,7 @@ export function SuperAdminOrganizationsPage() {
   const [busyId, setBusyId] = useState('');
 
   const [detail, setDetail] = useState(null);
+  const [orgReport, setOrgReport] = useState([]);
   const [pendingAction, setPendingAction] = useState(null); // { org, type: 'verify'|'status', value }
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -36,8 +37,12 @@ export function SuperAdminOrganizationsPage() {
       if (search.trim()) params.search = search.trim();
       if (verificationFilter) params.verificationStatus = verificationFilter;
       if (statusFilter) params.status = statusFilter;
-      const res = await superAdminService.listOrganizations(params);
+      const [res, rep] = await Promise.all([
+        superAdminService.listOrganizations(params),
+        superAdminService.getConsolidatedOrgReport().catch(() => []),
+      ]);
       setOrgs(res.items);
+      setOrgReport(rep);
       setMeta(res.meta || { page: 1, total: res.items.length, totalPages: 1 });
     } catch (err) {
       setError(extractErrorMessage(err, 'Unable to load organizations.'));
@@ -230,6 +235,46 @@ export function SuperAdminOrganizationsPage() {
           )}
         </CardBody>
       </Card>
+
+      {/* Consolidated Platform-Wide Organization Oversight Report */}
+      {orgReport.length > 0 && (
+        <Card>
+          <CardBody className="p-0">
+            <div className="border-b border-slate-100 px-5 py-3.5">
+              <h2 className="text-sm font-bold text-[#0B1020]">Consolidated Organization Oversight Report</h2>
+              <p className="text-xs text-slate-500">Aggregated cross-tenant counts only — private interview notes, resumes, and answer keys are never exposed.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Organization</th>
+                    <th className="px-4 py-3">Recruiters</th>
+                    <th className="px-4 py-3">Jobs (Pub / Total)</th>
+                    <th className="px-4 py-3">Applications</th>
+                    <th className="px-4 py-3">Selected</th>
+                    <th className="px-4 py-3">Org Assessments</th>
+                    <th className="px-4 py-3">Avg Score</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {orgReport.map((row) => (
+                    <tr key={row._id}>
+                      <td className="px-4 py-3 font-semibold text-[#0B1020]">{row.name}</td>
+                      <td className="px-4 py-3 tabular-nums">{row.recruiters}</td>
+                      <td className="px-4 py-3 tabular-nums">{row.jobsPublished} / {row.jobsTotal}</td>
+                      <td className="px-4 py-3 tabular-nums">{row.applicationsTotal}</td>
+                      <td className="px-4 py-3 tabular-nums">{row.hiredCount}</td>
+                      <td className="px-4 py-3 tabular-nums">{row.orgAssessments} ({row.completedAttempts} done)</td>
+                      <td className="px-4 py-3 tabular-nums">{row.averageScore}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardBody>
+        </Card>
+      )}
 
       {/* Confirm Action Modal */}
       {pendingAction && (

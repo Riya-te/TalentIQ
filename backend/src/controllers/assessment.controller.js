@@ -45,7 +45,7 @@ async function listMyCoupons(req, res) {
 
 // Organization Admin & Recruiter handlers
 async function listGlobalLibrary(req, res) {
-    const result = await orgAssessmentService.listGlobalLibraryQuestions(req.validatedQuery || {});
+    const result = await orgAssessmentService.listGlobalLibraryQuestions(req.validatedQuery || {}, req.user);
     return sendPaginated(res, result);
 }
 

@@ -1,5 +1,6 @@
 const express = require("express");
 const superAdminController = require("../controllers/superAdmin.controller");
+const reportsController = require("../controllers/reports.controller");
 const authenticate = require("../middleware/authenticate");
 const authorize = require("../middleware/authorize");
 const validate = require("../middleware/validate");
@@ -47,6 +48,7 @@ router.use(authenticate, authorize("super_admin"));
 
 router.get("/overview", superAdminController.getOverview);
 router.get("/reports/financial", superAdminController.getFinancialReport);
+router.get("/reports/organizations", reportsController.getConsolidatedOrgReport);
 
 router.get(
     "/payments/export",
