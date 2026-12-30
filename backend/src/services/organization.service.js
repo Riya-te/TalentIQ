@@ -1,6 +1,8 @@
 const { Organization } = require("../models/Organization");
 const { User } = require("../models/User");
 const { Invitation } = require("../models/Invitation");
+const { Job } = require("../models/Job");
+const { Application } = require("../models/Application");
 const AppError = require("../utils/AppError");
 const { scopeToOrganization, requireOrganizationId } = require("../utils/tenant");
 const { generateOpaqueToken, hashToken } = require("../utils/tokens");
@@ -151,8 +153,53 @@ async function revokeInvitation(actor, invitationId) {
     return invitation;
 }
 
+async function getOrganizationOverview(actor) {
+    const organizationId = requireOrganizationId(actor);
+    const [organization, members, pendingInvitations, jobs, applications] = await Promise.all([
+        Organization.findById(organizationId),
+        User.find(scopeToOrganization(actor)).select("role status").lean(),
+        Invitation.countDocuments(
+            scopeToOrganization(actor, { status: "pending", expiresAt: { $gt: new Date() } })
+        ),
+        Job.find(scopeToOrganization(actor)).select("status createdAt").lean(),
+        Application.find(scopeToOrganization(actor)).select("status appliedAt").lean()
+    ]);
+
+    if (!organization) {
+        throw AppError.notFound("Organization not found");
+    }
+
+    const activeMembers = members.filter((m) => m.status === "active").length;
+    const publishedJobs = jobs.filter((j) => j.status === "published").length;
+    const statusCounts = {};
+    for (const a of applications) {
+        statusCounts[a.status] = (statusCounts[a.status] || 0) + 1;
+    }
+
+    return {
+        organization,
+        metrics: {
+            totalMembers: members.length,
+            activeMembers,
+            pendingInvitations,
+            totalJobs: jobs.length,
+            publishedJobs,
+            totalApplications: applications.length,
+            shortlistedCount: (statusCounts.shortlisted || 0) + (statusCounts.interview || 0),
+            hiredCount: statusCounts.hired || 0
+        },
+        billing: {
+            planId: "org_free",
+            planName: "Starter (Free — Early Access)",
+            billingStatus: "not_enforced",
+            note: "Organization billing plans are in foundation mode. No charges are applied."
+        }
+    };
+}
+
 module.exports = {
     getOrganization,
+    getOrganizationOverview,
     updateOrganization,
     listMembers,
     getMemberById,

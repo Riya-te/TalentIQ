@@ -6,6 +6,11 @@ export const organizationsService = {
     return data.data?.organization;
   },
 
+  async getOverview() {
+    const { data } = await api.get('/organization/overview');
+    return data.data;
+  },
+
   async update(payload) {
     const { data } = await api.patch('/organization', payload);
     return data.data?.organization;

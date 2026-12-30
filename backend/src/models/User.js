@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const USER_ROLES = ["admin", "recruiter", "candidate"];
+const USER_ROLES = ["super_admin", "admin", "recruiter", "candidate"];
 const USER_STATUSES = ["active", "suspended", "inactive"];
 
 const profileSchema = new mongoose.Schema(

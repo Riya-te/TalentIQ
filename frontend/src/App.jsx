@@ -41,6 +41,15 @@ import { AdminOrganizationPage } from './pages/admin/AdminOrganizationPage';
 import { AdminMembersPage } from './pages/admin/AdminMembersPage';
 import { AdminInvitationsPage } from './pages/admin/AdminInvitationsPage';
 
+import { SuperAdminDashboard } from './pages/superAdmin/SuperAdminDashboard';
+import { SuperAdminPaymentsPage } from './pages/superAdmin/SuperAdminPaymentsPage';
+import { SuperAdminSubscriptionsPage } from './pages/superAdmin/SuperAdminSubscriptionsPage';
+import { SuperAdminUsersPage } from './pages/superAdmin/SuperAdminUsersPage';
+import { SuperAdminOrganizationsPage } from './pages/superAdmin/SuperAdminOrganizationsPage';
+import { SuperAdminAssessmentsPage } from './pages/superAdmin/SuperAdminAssessmentsPage';
+import { SuperAdminCostsPage } from './pages/superAdmin/SuperAdminCostsPage';
+import { SuperAdminAuditLogsPage } from './pages/superAdmin/SuperAdminAuditLogsPage';
+
 import { SettingsPage } from './pages/shared/SettingsPage';
 
 export default function App() {
@@ -108,6 +117,29 @@ export default function App() {
               <Route path="candidates/:candidateId" element={<RecruiterCandidateProfilePage />} />
               <Route path="applications/:applicationId" element={<RecruiterApplicationDetailPage />} />
               <Route path="organization" element={<RecruiterOrganizationPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
+
+            {/* Super Admin Platform Owner Console */}
+            <Route
+              path="/super-admin"
+              element={
+                <ProtectedRoute>
+                  <RoleRoute allowedRoles={['super_admin']}>
+                    <DashboardLayout />
+                  </RoleRoute>
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="/super-admin/dashboard" replace />} />
+              <Route path="dashboard" element={<SuperAdminDashboard />} />
+              <Route path="payments" element={<SuperAdminPaymentsPage />} />
+              <Route path="subscriptions" element={<SuperAdminSubscriptionsPage />} />
+              <Route path="users" element={<SuperAdminUsersPage />} />
+              <Route path="organizations" element={<SuperAdminOrganizationsPage />} />
+              <Route path="assessments" element={<SuperAdminAssessmentsPage />} />
+              <Route path="costs" element={<SuperAdminCostsPage />} />
+              <Route path="audit-logs" element={<SuperAdminAuditLogsPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
 

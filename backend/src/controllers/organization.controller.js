@@ -6,6 +6,11 @@ async function getOrganization(req, res) {
     return sendSuccess(res, { statusCode: 200, data: { organization } });
 }
 
+async function getOrganizationOverview(req, res) {
+    const data = await organizationService.getOrganizationOverview(req.user);
+    return sendSuccess(res, { statusCode: 200, data });
+}
+
 async function updateOrganization(req, res) {
     const organization = await organizationService.updateOrganization(req.user, req.body);
     return sendSuccess(res, {
@@ -72,6 +77,7 @@ async function revokeInvitation(req, res) {
 
 module.exports = {
     getOrganization,
+    getOrganizationOverview,
     updateOrganization,
     listMembers,
     getMember,

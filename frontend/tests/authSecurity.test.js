@@ -53,6 +53,22 @@ test('isPathAllowedForRole and buildSafeRedirectTarget enforce RBAC and preserve
     '/recruiter/dashboard'
   );
   assert.equal(
+    buildSafeRedirectTarget({ pathname: '/super-admin/dashboard', search: '' }, 'super_admin'),
+    '/super-admin/dashboard'
+  );
+  assert.equal(
+    buildSafeRedirectTarget({ pathname: '/super-admin/payments', search: '' }, 'admin'),
+    '/admin/dashboard'
+  );
+  assert.equal(
+    buildSafeRedirectTarget({ pathname: '/super-admin/dashboard', search: '' }, 'recruiter'),
+    '/recruiter/dashboard'
+  );
+  assert.equal(
+    buildSafeRedirectTarget({ pathname: '/super-admin/dashboard', search: '' }, 'candidate'),
+    '/candidate/dashboard'
+  );
+  assert.equal(
     buildSafeRedirectTarget({ pathname: '//evil.example', search: '?phish=1' }, 'candidate'),
     '/candidate/dashboard'
   );

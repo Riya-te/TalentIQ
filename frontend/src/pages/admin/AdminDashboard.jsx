@@ -65,9 +65,9 @@ export function AdminDashboard() {
   return (
     <div className="space-y-6">
       <PageBanner
-        eyebrow="Organization Administration"
-        title={org?.name || 'Admin Console'}
-        description="Control workspace details, recruiter invitations, member permissions, and job oversight."
+        eyebrow="Organization Admin Console · Single Company"
+        title={org?.name || 'Organization Admin'}
+        description={`Company-scoped workspace administration, member permissions, recruiter invitations, and team hiring overview.${org?.verificationStatus ? ` Verification: ${org.verificationStatus}.` : ''}`}
         action={
           <Link to="/admin/invitations">
             <Button className="bg-[#3563F6] text-white shadow-[0_10px_28px_-10px_rgba(53,99,246,0.85)] hover:bg-[#2952DC]">

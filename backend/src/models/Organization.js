@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
 const ORGANIZATION_STATUSES = ["active", "suspended", "inactive"];
+const ORGANIZATION_VERIFICATION_STATUSES = ["unverified", "pending", "verified"];
 
 const organizationSchema = new mongoose.Schema(
     {
@@ -41,6 +42,21 @@ const organizationSchema = new mongoose.Schema(
             enum: ORGANIZATION_STATUSES,
             default: "active",
             index: true
+        },
+        verificationStatus: {
+            type: String,
+            enum: ORGANIZATION_VERIFICATION_STATUSES,
+            default: "unverified",
+            index: true
+        },
+        verifiedAt: {
+            type: Date,
+            default: null
+        },
+        verifiedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null
         }
     },
     {
@@ -58,5 +74,6 @@ const Organization = mongoose.model("Organization", organizationSchema);
 
 module.exports = {
     Organization,
-    ORGANIZATION_STATUSES
+    ORGANIZATION_STATUSES,
+    ORGANIZATION_VERIFICATION_STATUSES
 };

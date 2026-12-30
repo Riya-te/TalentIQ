@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
+  Activity,
   Briefcase,
   Building2,
   ChevronDown,
+  ClipboardCheck,
+  CreditCard,
   Crown,
   FileText,
+  IndianRupee,
   LayoutDashboard,
   LogOut,
   MailPlus,
@@ -13,6 +17,7 @@ import {
   MessageSquare,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   User,
   Users,
@@ -24,6 +29,17 @@ import { useAuth } from '../../context/AuthContext';
 import { getInitials } from '../../utils/formatters';
 
 const NAV_BY_ROLE = {
+  super_admin: [
+    { to: '/super-admin/dashboard', label: 'Platform Overview', icon: LayoutDashboard },
+    { to: '/super-admin/payments', label: 'Financials & Billing', icon: IndianRupee },
+    { to: '/super-admin/subscriptions', label: 'Subscriptions', icon: CreditCard },
+    { to: '/super-admin/users', label: 'Users', icon: Users },
+    { to: '/super-admin/organizations', label: 'Organizations', icon: Building2 },
+    { to: '/super-admin/assessments', label: 'Assessments', icon: ClipboardCheck },
+    { to: '/super-admin/costs', label: 'AI & Infra Costs', icon: Activity },
+    { to: '/super-admin/audit-logs', label: 'Security & Audit', icon: ShieldCheck },
+    { to: '/super-admin/settings', label: 'Settings', icon: Settings },
+  ],
   candidate: [
     { to: '/candidate/dashboard', label: 'Overview', icon: LayoutDashboard },
     { to: '/candidate/profile', label: 'My Profile', icon: User },
@@ -36,26 +52,42 @@ const NAV_BY_ROLE = {
     { to: '/candidate/settings', label: 'Settings', icon: Settings },
   ],
   recruiter: [
-    { to: '/recruiter/dashboard', label: 'Overview', icon: LayoutDashboard },
-    { to: '/recruiter/intelligence', label: 'Intelligence', icon: Sparkles },
-    { to: '/recruiter/jobs', label: 'Jobs', icon: Briefcase },
-    { to: '/recruiter/organization', label: 'Organization', icon: Building2 },
+    { to: '/recruiter/dashboard', label: 'Hiring Overview', icon: LayoutDashboard },
+    { to: '/recruiter/intelligence', label: 'Candidate Ranking', icon: Sparkles },
+    { to: '/recruiter/jobs', label: 'Jobs & Pipeline', icon: Briefcase },
+    { to: '/recruiter/organization', label: 'My Company', icon: Building2 },
     { to: '/recruiter/settings', label: 'Settings', icon: Settings },
   ],
   admin: [
-    { to: '/admin/dashboard', label: 'Overview', icon: LayoutDashboard },
-    { to: '/admin/organization', label: 'Organization', icon: Building2 },
-    { to: '/admin/members', label: 'Members', icon: Users },
-    { to: '/admin/invitations', label: 'Invitations', icon: MailPlus },
-    { to: '/admin/jobs', label: 'Jobs', icon: Briefcase },
+    { to: '/admin/dashboard', label: 'Company Overview', icon: LayoutDashboard },
+    { to: '/admin/organization', label: 'Company Profile', icon: Building2 },
+    { to: '/admin/members', label: 'Team Members', icon: Users },
+    { to: '/admin/invitations', label: 'Invite Recruiters', icon: MailPlus },
+    { to: '/admin/jobs', label: 'Company Jobs', icon: Briefcase },
+    { to: '/recruiter/intelligence', label: 'Hiring Operations', icon: Sparkles },
     { to: '/admin/settings', label: 'Settings', icon: Settings },
   ],
 };
 
 const ROLE_LABELS = {
+  super_admin: 'Platform Owner Console',
   candidate: 'Candidate Workspace',
-  recruiter: 'Recruiter Command Center',
-  admin: 'Admin Console',
+  recruiter: 'Recruiter Hiring Ops',
+  admin: 'Organization Admin',
+};
+
+const ROLE_BADGE_STYLES = {
+  super_admin: 'bg-violet-500/20 border-violet-300/30 text-violet-200',
+  admin: 'bg-emerald-500/20 border-emerald-300/30 text-emerald-200',
+  recruiter: 'bg-blue-500/20 border-blue-300/30 text-blue-200',
+  candidate: 'bg-white/[0.06] border-white/10 text-[#C7C5FF]',
+};
+
+const ROLE_DISPLAY_NAMES = {
+  super_admin: 'Super Admin',
+  admin: 'Organization Admin',
+  recruiter: 'Recruiter',
+  candidate: 'Candidate',
 };
 
 export function DashboardLayout() {
@@ -66,7 +98,12 @@ export function DashboardLayout() {
 
   const role = user?.role || 'candidate';
   const navItems = NAV_BY_ROLE[role] || NAV_BY_ROLE.candidate;
-  const settingsPath = `/${role}/settings`;
+  const settingsPath =
+    role === 'super_admin' ? '/super-admin/settings' : `/${role}/settings`;
+  const activeNavClass =
+    role === 'super_admin'
+      ? 'bg-gradient-to-r from-violet-600 to-[#3563F6] text-white shadow-[0_8px_22px_-10px_rgba(124,58,237,0.9)]'
+      : 'bg-[#3563F6] text-white shadow-[0_8px_22px_-10px_rgba(53,99,246,0.9)]';
 
   const handleLogout = async () => {
     await logout();
@@ -84,7 +121,7 @@ export function DashboardLayout() {
             onClick={onNavigate}
             className={({ isActive }) =>
               `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${isActive
-                ? 'bg-[#3563F6] text-white shadow-[0_8px_22px_-10px_rgba(53,99,246,0.9)]'
+                ? activeNavClass
                 : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
               }`
             }
@@ -116,12 +153,14 @@ export function DashboardLayout() {
         )}
       </div>
 
-      <div className="relative mx-3 mt-4 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2.5 backdrop-blur-xs">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#C7C5FF]">
+      <div className={`relative mx-3 mt-4 rounded-xl border px-3.5 py-2.5 backdrop-blur-xs ${ROLE_BADGE_STYLES[role] || ROLE_BADGE_STYLES.candidate}`}>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.15em]">
           {ROLE_LABELS[role]}
         </p>
-        <p className="mt-0.5 truncate text-xs font-medium text-slate-200">
-          {organization?.name || user?.email || 'Independent Account'}
+        <p className="mt-0.5 truncate text-xs font-medium text-white/90">
+          {role === 'super_admin'
+            ? 'TalentIQ Global Platform'
+            : organization?.name || user?.email || 'Independent Account'}
         </p>
       </div>
 
@@ -196,7 +235,9 @@ export function DashboardLayout() {
                 <span className="block text-sm font-semibold leading-4 text-[#0B1020]">
                   {user?.fullName}
                 </span>
-                <span className="block text-[11px] capitalize text-slate-500">{role}</span>
+                <span className="block text-[11px] text-slate-500">
+                  {ROLE_DISPLAY_NAMES[role] || role}
+                </span>
               </span>
               <ChevronDown className="h-4 w-4 text-slate-400" />
             </button>

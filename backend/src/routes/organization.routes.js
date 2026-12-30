@@ -17,6 +17,7 @@ const router = express.Router();
 router.use(authenticate, authorize("admin"));
 
 router.get("/", organizationController.getOrganization);
+router.get("/overview", organizationController.getOrganizationOverview);
 router.patch(
     "/",
     validate({ body: updateOrganizationSchema }),

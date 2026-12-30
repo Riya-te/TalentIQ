@@ -31,6 +31,9 @@ export function isPathAllowedForRole(pathname, role) {
   if (pathname === '/unauthorized' || pathname === '/login') {
     return false;
   }
+  if (pathname === '/super-admin' || pathname.startsWith('/super-admin/')) {
+    return role === 'super_admin';
+  }
   if (pathname === '/candidate' || pathname.startsWith('/candidate/')) {
     return role === 'candidate';
   }

@@ -68,6 +68,7 @@ export const USER_STATUS_OPTIONS = [
 ];
 
 export const ROLE_HOME = {
+  super_admin: '/super-admin/dashboard',
   candidate: '/candidate/dashboard',
   recruiter: '/recruiter/dashboard',
   admin: '/admin/dashboard',
