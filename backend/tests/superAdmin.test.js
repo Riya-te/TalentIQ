@@ -15,6 +15,7 @@ const mockStore = {
     refunds: new Map(),
     invoices: new Map(),
     expenses: new Map(),
+    resumes: new Map(),
     usageEvents: new Map(),
     auditLogs: new Map(),
     refreshTokens: new Map()
@@ -174,8 +175,12 @@ jest.mock("../src/models/Expense", () => ({
     Expense: mockMakeModel(mockStore.expenses, { isEstimated: true, currency: "INR" })
 }));
 jest.mock("../src/models/UsageEvent", () => ({
-    USAGE_SERVICES: ["gemini_api", "ml_service", "storage", "youtube_api"],
+    USAGE_SERVICES: ["gemini_api", "ml_service", "storage", "youtube_api", "database"],
+    USAGE_STATUSES: ["success", "error", "fallback"],
     UsageEvent: mockMakeModel(mockStore.usageEvents, { units: 1, status: "success" })
+}));
+jest.mock("../src/models/Resume", () => ({
+    Resume: mockMakeModel(mockStore.resumes, { fileSize: 0, storageProvider: "local" })
 }));
 jest.mock("../src/models/AuditLog", () => ({
     AuditLog: mockMakeModel(mockStore.auditLogs, { severity: "info" })

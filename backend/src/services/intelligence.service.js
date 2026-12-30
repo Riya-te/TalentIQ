@@ -62,7 +62,12 @@ async function resolveAndParseOwnedResume(actor, resumeId, { forceOcr = false } 
     const parsed = await parseResumeBuffer(buffer, {
         mimeType: resume.mimeType,
         originalFilename: resume.originalFilename,
-        forceOcr
+        forceOcr,
+        meta: {
+            feature: "resume_intelligence",
+            userId: actor?._id || null,
+            organizationId: actor?.organizationId || null
+        }
     });
 
     return { resume, parsed };
@@ -223,7 +228,12 @@ async function analyzeSkillGap(actor, payload) {
             resumeText: resumeSummaryText,
             jobText: jobSummaryText,
             requiredSkills: targetRole.requiredSkills || [],
-            preferredSkills: targetRole.preferredSkills || []
+            preferredSkills: targetRole.preferredSkills || [],
+            meta: {
+                feature: "resume_intelligence",
+                userId: actor?._id || null,
+                organizationId: actor?.organizationId || null
+            }
         });
 
         if (mlMatch.ok && mlMatch.data) {

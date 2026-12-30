@@ -192,7 +192,11 @@ async function evaluateApplicationForJob({ application, job, profile, analysis, 
             resumeText: evidenceText,
             jobText,
             requiredSkills,
-            preferredSkills
+            preferredSkills,
+            meta: {
+                feature: "recruiter_ranking",
+                organizationId: job?.organizationId || null
+            }
         });
 
         if (mlMatch.ok && mlMatch.data) {

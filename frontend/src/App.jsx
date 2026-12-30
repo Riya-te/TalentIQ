@@ -49,6 +49,7 @@ import { SuperAdminOrganizationsPage } from './pages/superAdmin/SuperAdminOrgani
 import { SuperAdminAssessmentsPage } from './pages/superAdmin/SuperAdminAssessmentsPage';
 import { SuperAdminCostsPage } from './pages/superAdmin/SuperAdminCostsPage';
 import { SuperAdminAuditLogsPage } from './pages/superAdmin/SuperAdminAuditLogsPage';
+import { SuperAdminSettingsPage } from './pages/superAdmin/SuperAdminSettingsPage';
 
 import { SettingsPage } from './pages/shared/SettingsPage';
 
@@ -140,7 +141,7 @@ export default function App() {
               <Route path="assessments" element={<SuperAdminAssessmentsPage />} />
               <Route path="costs" element={<SuperAdminCostsPage />} />
               <Route path="audit-logs" element={<SuperAdminAuditLogsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
+              <Route path="settings" element={<SuperAdminSettingsPage />} />
             </Route>
 
             {/* Organization Admin Console */}

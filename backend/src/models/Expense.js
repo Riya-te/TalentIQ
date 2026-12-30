@@ -11,6 +11,8 @@ const EXPENSE_CATEGORIES = [
     "other"
 ];
 
+const EXPENSE_ENTRY_SOURCES = ["manual", "imported"];
+
 const expenseSchema = new mongoose.Schema(
     {
         title: {
@@ -47,6 +49,23 @@ const expenseSchema = new mongoose.Schema(
             type: Boolean,
             default: true
         },
+        entrySource: {
+            type: String,
+            enum: EXPENSE_ENTRY_SOURCES,
+            default: "manual"
+        },
+        pricingSource: {
+            type: String,
+            trim: true,
+            maxlength: 200,
+            default: ""
+        },
+        pricingEffectiveDate: {
+            type: String,
+            trim: true,
+            match: /^(\d{4}-\d{2}-\d{2})?$/,
+            default: ""
+        },
         notes: {
             type: String,
             trim: true,
@@ -76,5 +95,6 @@ const Expense = mongoose.model("Expense", expenseSchema);
 
 module.exports = {
     Expense,
-    EXPENSE_CATEGORIES
+    EXPENSE_CATEGORIES,
+    EXPENSE_ENTRY_SOURCES
 };

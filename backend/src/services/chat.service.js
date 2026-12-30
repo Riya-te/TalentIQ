@@ -177,7 +177,13 @@ async function sendMessage(actor, conversationId, content, options = {}) {
     const reply = await llmProvider.generateReply({
         systemInstruction,
         messages: historySlice,
-        signal: options.signal
+        signal: options.signal,
+        meta: {
+            feature: conversation.mode === "study" ? "ai_companion_study" : "ai_companion_career",
+            operation: "chat_reply",
+            userId: actor?._id || null,
+            organizationId: actor?.organizationId || null
+        }
     });
 
     const now = new Date();
@@ -241,7 +247,13 @@ async function regenerateLastResponse(actor, conversationId, options = {}) {
     const reply = await llmProvider.generateReply({
         systemInstruction,
         messages: contextSlice,
-        signal: options.signal
+        signal: options.signal,
+        meta: {
+            feature: conversation.mode === "study" ? "ai_companion_study" : "ai_companion_career",
+            operation: "chat_regenerate",
+            userId: actor?._id || null,
+            organizationId: actor?.organizationId || null
+        }
     });
 
     // Replace trailing assistant message(s) only after LLM succeeds

@@ -8,6 +8,13 @@ const { CandidateProfile } = require("../models/CandidateProfile");
 const { calculateProfileCompletion } = require("../models/CandidateProfile");
 const AppError = require("../utils/AppError");
 const { requireOrganizationId } = require("../utils/tenant");
+const { trackUsageEvent } = require("./usageTracking.service");
+
+function mimeCategoryFromMime(mimeType) {
+    if (String(mimeType || "").includes("pdf")) return "pdf";
+    if (String(mimeType || "").includes("wordprocessingml")) return "docx";
+    return "other";
+}
 
 const PDF_MAGIC = Buffer.from("%PDF-");
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
@@ -149,11 +156,32 @@ async function uploadResume(actor, file) {
     const provider = getStorageProvider();
     const checksumSha256 = crypto.createHash("sha256").update(file.buffer).digest("hex");
 
-    const saved = await provider.save(file.buffer, {
-        extension: validated.extension,
-        folder: "resumes",
-        contentType: validated.mimeType
-    });
+    const startedAt = Date.now();
+    let saved;
+    try {
+        saved = await provider.save(file.buffer, {
+            extension: validated.extension,
+            folder: "resumes",
+            contentType: validated.mimeType
+        });
+    } catch (saveErr) {
+        void trackUsageEvent({
+            service: "storage",
+            provider: provider.name || "unknown",
+            feature: "resume_storage",
+            operation: "file_upload",
+            userId: actor?._id || null,
+            organizationId: actor?.organizationId || null,
+            units: 1,
+            unitType: "file_upload",
+            bytes: file.buffer.length,
+            durationMs: Math.max(0, Date.now() - startedAt),
+            status: "error",
+            errorCode: saveErr?.code || "STORAGE_ERROR",
+            metadata: { mimeCategory: validated.extension, fileCountDelta: 0 }
+        });
+        throw saveErr;
+    }
 
     let resume;
     try {
@@ -176,6 +204,21 @@ async function uploadResume(actor, file) {
         });
 
         await syncProfileResume(actor._id, resume._id);
+
+        void trackUsageEvent({
+            service: "storage",
+            provider: saved.storageProvider || provider.name || "unknown",
+            feature: "resume_storage",
+            operation: "file_upload",
+            userId: actor?._id || null,
+            organizationId: actor?.organizationId || null,
+            units: 1,
+            unitType: "file_upload",
+            bytes: file.buffer.length,
+            durationMs: Math.max(0, Date.now() - startedAt),
+            status: "success",
+            metadata: { mimeCategory: validated.extension, fileCountDelta: 1 }
+        });
     } catch (err) {
         await provider.delete(saved.storageKey).catch(() => {});
         throw err;
@@ -218,7 +261,23 @@ async function getResumeDownload(actor, resumeId) {
     }
 
     const provider = getStorageProvider(resume.storageProvider);
+    const startedAt = Date.now();
     const stream = await provider.getStream(resume.storageKey);
+
+    void trackUsageEvent({
+        service: "storage",
+        provider: resume.storageProvider || provider.name || "unknown",
+        feature: "resume_storage",
+        operation: "file_download",
+        userId: actor?._id || null,
+        organizationId: actor?.organizationId || null,
+        units: 1,
+        unitType: "file_download",
+        bytes: typeof resume.fileSize === "number" ? resume.fileSize : null,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        status: "success",
+        metadata: { mimeCategory: mimeCategoryFromMime(resume.mimeType), fileCountDelta: 0 }
+    });
 
     return {
         stream,
@@ -243,8 +302,43 @@ async function deleteResume(actor, resumeId) {
     }
 
     const provider = getStorageProvider(resume.storageProvider);
-    await provider.delete(resume.storageKey);
+    const startedAt = Date.now();
+    try {
+        await provider.delete(resume.storageKey);
+    } catch (delErr) {
+        void trackUsageEvent({
+            service: "storage",
+            provider: resume.storageProvider || provider.name || "unknown",
+            feature: "resume_storage",
+            operation: "file_delete",
+            userId: actor?._id || null,
+            organizationId: actor?.organizationId || null,
+            units: 1,
+            unitType: "file_delete",
+            bytes: typeof resume.fileSize === "number" ? resume.fileSize : null,
+            durationMs: Math.max(0, Date.now() - startedAt),
+            status: "error",
+            errorCode: delErr?.code || "STORAGE_ERROR",
+            metadata: { mimeCategory: mimeCategoryFromMime(resume.mimeType), fileCountDelta: 0 }
+        });
+        throw delErr;
+    }
     await Resume.deleteOne({ _id: resume._id });
+
+    void trackUsageEvent({
+        service: "storage",
+        provider: resume.storageProvider || provider.name || "unknown",
+        feature: "resume_storage",
+        operation: "file_delete",
+        userId: actor?._id || null,
+        organizationId: actor?.organizationId || null,
+        units: 1,
+        unitType: "file_delete",
+        bytes: typeof resume.fileSize === "number" ? resume.fileSize : null,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        status: "success",
+        metadata: { mimeCategory: mimeCategoryFromMime(resume.mimeType), fileCountDelta: -1 }
+    });
 
     if (resume.isCurrent) {
         const latest = await Resume.findOne({ userId: actor._id }).sort({ uploadedAt: -1 });

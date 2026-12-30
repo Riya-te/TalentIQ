@@ -1,17 +1,32 @@
 const mongoose = require("mongoose");
 
+const AUDIT_CATEGORIES = [
+    "auth",
+    "user",
+    "organization",
+    "payment",
+    "refund",
+    "expense",
+    "subscription",
+    "settings",
+    "security",
+    "system"
+];
+const AUDIT_SEVERITIES = ["info", "warning", "critical"];
+const AUDIT_RESULTS = ["success", "failure"];
+
 const auditLogSchema = new mongoose.Schema(
     {
         actorId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
-            required: true,
+            default: null,
             index: true
         },
         actorRole: {
             type: String,
-            enum: ["super_admin", "admin", "recruiter", "candidate"],
-            required: true
+            enum: ["super_admin", "admin", "recruiter", "candidate", "anonymous"],
+            default: "anonymous"
         },
         action: {
             type: String,
@@ -22,7 +37,7 @@ const auditLogSchema = new mongoose.Schema(
         },
         category: {
             type: String,
-            enum: ["user", "organization", "payment", "refund", "expense", "subscription", "security", "system"],
+            enum: AUDIT_CATEGORIES,
             default: "system",
             index: true
         },
@@ -51,8 +66,20 @@ const auditLogSchema = new mongoose.Schema(
         },
         severity: {
             type: String,
-            enum: ["info", "warning", "critical"],
+            enum: AUDIT_SEVERITIES,
             default: "info"
+        },
+        result: {
+            type: String,
+            enum: AUDIT_RESULTS,
+            default: "success",
+            index: true
+        },
+        reason: {
+            type: String,
+            trim: true,
+            maxlength: 300,
+            default: ""
         },
         summary: {
             type: String,
@@ -78,7 +105,9 @@ const auditLogSchema = new mongoose.Schema(
 
 auditLogSchema.index({ createdAt: -1 });
 auditLogSchema.index({ category: 1, createdAt: -1 });
+auditLogSchema.index({ severity: 1, createdAt: -1 });
+auditLogSchema.index({ result: 1, createdAt: -1 });
 
 const AuditLog = mongoose.model("AuditLog", auditLogSchema);
 
-module.exports = { AuditLog };
+module.exports = { AuditLog, AUDIT_CATEGORIES, AUDIT_SEVERITIES, AUDIT_RESULTS };

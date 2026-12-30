@@ -12,10 +12,15 @@ const {
     updateOrganizationVerificationSchema,
     updateOrganizationStatusSchema,
     listPaymentsQuerySchema,
+    generateInvoiceSchema,
+    listSubscriptionsQuerySchema,
     createRefundSchema,
     createExpenseSchema,
     listExpensesQuerySchema,
-    listAuditLogsQuerySchema
+    listAuditLogsQuerySchema,
+    usageQuerySchema,
+    listUsageEventsQuerySchema,
+    updateSettingsSchema
 } = require("../validators/superAdmin.validator");
 
 const router = express.Router();
@@ -24,11 +29,22 @@ const router = express.Router();
 router.use(authenticate, authorize("super_admin"));
 
 router.get("/overview", superAdminController.getOverview);
+router.get("/reports/financial", superAdminController.getFinancialReport);
 
+router.get(
+    "/payments/export",
+    validate({ query: listPaymentsQuerySchema }),
+    superAdminController.exportPayments
+);
 router.get(
     "/payments",
     validate({ query: listPaymentsQuerySchema }),
     superAdminController.listPayments
+);
+router.get(
+    "/payments/:id",
+    validate({ params: objectIdParamSchema }),
+    superAdminController.getPaymentDetail
 );
 router.get(
     "/refunds",
@@ -45,12 +61,31 @@ router.get(
     validate({ query: paginationQuerySchema }),
     superAdminController.listInvoices
 );
-router.get("/subscriptions", superAdminController.getSubscriptions);
+router.post(
+    "/invoices/generate",
+    validate({ body: generateInvoiceSchema }),
+    superAdminController.generateInvoice
+);
+router.get(
+    "/invoices/:id/download",
+    validate({ params: objectIdParamSchema }),
+    superAdminController.downloadInvoice
+);
+router.get(
+    "/subscriptions",
+    validate({ query: listSubscriptionsQuerySchema }),
+    superAdminController.getSubscriptions
+);
 
 router.get(
     "/users",
     validate({ query: listUsersQuerySchema }),
     superAdminController.listUsers
+);
+router.get(
+    "/users/:id",
+    validate({ params: objectIdParamSchema }),
+    superAdminController.getUserDetail
 );
 router.patch(
     "/users/:id/status",
@@ -62,6 +97,11 @@ router.get(
     "/organizations",
     validate({ query: listOrganizationsQuerySchema }),
     superAdminController.listOrganizations
+);
+router.get(
+    "/organizations/:id",
+    validate({ params: objectIdParamSchema }),
+    superAdminController.getOrganizationDetail
 );
 router.patch(
     "/organizations/:id/verification",
@@ -90,12 +130,35 @@ router.delete(
     superAdminController.deleteExpense
 );
 
-router.get("/usage", superAdminController.getUsage);
+router.get(
+    "/usage",
+    validate({ query: usageQuerySchema }),
+    superAdminController.getUsage
+);
+router.get(
+    "/usage/events",
+    validate({ query: listUsageEventsQuerySchema }),
+    superAdminController.listUsageEvents
+);
 router.get("/assessments", superAdminController.getAssessments);
+
+// Strictly append-only audit log endpoints (never expose PUT/PATCH/DELETE)
+router.get(
+    "/audit-logs/export",
+    validate({ query: listAuditLogsQuerySchema }),
+    superAdminController.exportAuditLogs
+);
 router.get(
     "/audit-logs",
     validate({ query: listAuditLogsQuerySchema }),
     superAdminController.listAuditLogs
+);
+
+router.get("/settings", superAdminController.getSettings);
+router.patch(
+    "/settings",
+    validate({ body: updateSettingsSchema }),
+    superAdminController.updateSettings
 );
 
 module.exports = router;

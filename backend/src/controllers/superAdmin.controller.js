@@ -11,6 +11,23 @@ async function listPayments(req, res) {
     return sendPaginated(res, result);
 }
 
+async function getPaymentDetail(req, res) {
+    const data = await superAdminService.getPaymentById(req.params.id);
+    return sendSuccess(res, { statusCode: 200, data });
+}
+
+async function exportPayments(req, res) {
+    const csv = await superAdminService.exportPaymentsCsv(req.validatedQuery || {});
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="talentiq-payments-report.csv"');
+    return res.status(200).send(csv);
+}
+
+async function getFinancialReport(_req, res) {
+    const data = await superAdminService.getFinancialReport();
+    return sendSuccess(res, { statusCode: 200, data });
+}
+
 async function listRefunds(req, res) {
     const result = await superAdminService.listRefunds(req.validatedQuery);
     return sendPaginated(res, result);
@@ -26,14 +43,35 @@ async function listInvoices(req, res) {
     return sendPaginated(res, result);
 }
 
-async function getSubscriptions(_req, res) {
-    const data = await superAdminService.getSubscriptionsOverview();
+async function generateInvoice(req, res) {
+    const data = await superAdminService.generateInvoice(req.user, req.body, req.id);
+    return sendSuccess(res, {
+        statusCode: data.created ? 201 : 200,
+        message: data.created ? "Payment receipt generated" : "Payment receipt already exists",
+        data
+    });
+}
+
+async function downloadInvoice(req, res) {
+    const { filename, html } = await superAdminService.getInvoiceDownloadHtml(req.params.id);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    return res.status(200).send(html);
+}
+
+async function getSubscriptions(req, res) {
+    const data = await superAdminService.getSubscriptionsOverview(req.validatedQuery || {});
     return sendSuccess(res, { statusCode: 200, data });
 }
 
 async function listUsers(req, res) {
     const result = await superAdminService.listUsers(req.validatedQuery);
     return sendPaginated(res, result);
+}
+
+async function getUserDetail(req, res) {
+    const data = await superAdminService.getUserDetail(req.params.id);
+    return sendSuccess(res, { statusCode: 200, data });
 }
 
 async function updateUserStatus(req, res) {
@@ -53,6 +91,11 @@ async function updateUserStatus(req, res) {
 async function listOrganizations(req, res) {
     const result = await superAdminService.listOrganizations(req.validatedQuery);
     return sendPaginated(res, result);
+}
+
+async function getOrganizationDetail(req, res) {
+    const data = await superAdminService.getOrganizationDetail(req.params.id);
+    return sendSuccess(res, { statusCode: 200, data });
 }
 
 async function updateOrganizationVerification(req, res) {
@@ -98,9 +141,14 @@ async function deleteExpense(req, res) {
     return sendSuccess(res, { statusCode: 200, message: "Expense deleted", data: result });
 }
 
-async function getUsage(_req, res) {
-    const data = await superAdminService.getUsageAnalytics();
+async function getUsage(req, res) {
+    const data = await superAdminService.getUsageAnalytics(req.validatedQuery || {});
     return sendSuccess(res, { statusCode: 200, data });
+}
+
+async function listUsageEvents(req, res) {
+    const result = await superAdminService.listUsageEvents(req.validatedQuery || {});
+    return sendPaginated(res, result);
 }
 
 async function getAssessments(_req, res) {
@@ -113,22 +161,50 @@ async function listAuditLogs(req, res) {
     return sendPaginated(res, result);
 }
 
+async function exportAuditLogs(req, res) {
+    const csv = await superAdminService.exportAuditLogsCsv(req.validatedQuery || {});
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="talentiq-audit-logs.csv"');
+    return res.status(200).send(csv);
+}
+
+async function getSettings(_req, res) {
+    const data = await superAdminService.getPlatformSettings();
+    return sendSuccess(res, { statusCode: 200, data });
+}
+
+async function updateSettings(req, res) {
+    const data = await superAdminService.updatePlatformSettings(req.user, req.body, req.id);
+    return sendSuccess(res, { statusCode: 200, message: "Platform settings saved", data });
+}
+
 module.exports = {
     getOverview,
     listPayments,
+    getPaymentDetail,
+    exportPayments,
+    getFinancialReport,
     listRefunds,
     recordRefund,
     listInvoices,
+    generateInvoice,
+    downloadInvoice,
     getSubscriptions,
     listUsers,
+    getUserDetail,
     updateUserStatus,
     listOrganizations,
+    getOrganizationDetail,
     updateOrganizationVerification,
     updateOrganizationStatus,
     listExpenses,
     createExpense,
     deleteExpense,
     getUsage,
+    listUsageEvents,
     getAssessments,
-    listAuditLogs
+    listAuditLogs,
+    exportAuditLogs,
+    getSettings,
+    updateSettings
 };

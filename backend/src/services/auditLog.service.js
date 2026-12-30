@@ -1,7 +1,16 @@
 const { AuditLog } = require("../models/AuditLog");
 const logger = require("../config/logger");
 
-const SENSITIVE_META_KEY = /(password|secret|token|cookie|apikey|api_key|signature|mongodb_?uri)/i;
+const SENSITIVE_META_KEY = /(password|secret|token|cookie|apikey|api_key|signature|mongodb_?uri|authorization)/i;
+
+function maskEmail(rawEmail) {
+    const str = String(rawEmail || "").trim().toLowerCase();
+    const at = str.indexOf("@");
+    if (at <= 0) return "";
+    const local = str.slice(0, at);
+    const domain = str.slice(at + 1);
+    return `${local.slice(0, 1)}***@${domain}`;
+}
 
 function sanitizeMetadata(input) {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -18,11 +27,12 @@ function sanitizeMetadata(input) {
 }
 
 /**
- * Records an immutable administrative/security audit event without ever failing
- * the primary user request or leaking sensitive credentials into the audit trail.
+ * Records an immutable, append-only administrative/security audit event without ever
+ * failing the primary user request or leaking sensitive credentials into the audit trail.
  */
 async function recordAuditLog({
-    actor,
+    actor = null,
+    actorRole = null,
     action,
     category = "system",
     targetType = "",
@@ -30,22 +40,38 @@ async function recordAuditLog({
     organizationId = null,
     requestId = "",
     severity = "info",
+    result = "success",
+    reason = "",
     summary,
     metadata = {}
 }) {
-    if (!actor || !actor._id || !action || !summary) return null;
+    if (!action || !summary) return null;
+
+    // Avoid 10s Mongoose buffering stalls when real model is used without an active DB connection.
+    const isRealMongooseModel =
+        AuditLog &&
+        AuditLog.modelName === "AuditLog" &&
+        typeof AuditLog.db?.readyState === "number";
+    if (isRealMongooseModel && AuditLog.db.readyState !== 1) {
+        return null;
+    }
+
+    const resolvedRole = actor?.role || actorRole || "anonymous";
+    const resolvedActorId = actor?._id || null;
 
     try {
         return await AuditLog.create({
-            actorId: actor._id,
-            actorRole: actor.role || "admin",
+            actorId: resolvedActorId,
+            actorRole: resolvedRole,
             action: String(action).slice(0, 120),
             category,
             targetType: String(targetType || "").slice(0, 80),
             targetId: targetId ? String(targetId).slice(0, 120) : "",
             organizationId: organizationId || null,
             requestId: String(requestId || "").slice(0, 120),
-            severity,
+            severity: ["info", "warning", "critical"].includes(severity) ? severity : "info",
+            result: result === "failure" ? "failure" : "success",
+            reason: String(reason || "").slice(0, 300),
             summary: String(summary).slice(0, 400),
             metadata: sanitizeMetadata(metadata)
         });
@@ -60,5 +86,6 @@ async function recordAuditLog({
 
 module.exports = {
     recordAuditLog,
-    sanitizeMetadata
+    sanitizeMetadata,
+    maskEmail
 };

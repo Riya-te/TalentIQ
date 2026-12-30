@@ -837,14 +837,22 @@ function structureResumeText(rawText, initialWarnings = []) {
 /* Optional Internal FastAPI ML / OCR Service Delegation                      */
 /* -------------------------------------------------------------------------- */
 
-async function tryParseWithMlService(buffer, { mimeType, originalFilename, enableOcr = false }) {
+async function tryParseWithMlService(
+    buffer,
+    { mimeType, originalFilename, enableOcr = false, meta = {} }
+) {
     if (!mlClient.isConfigured()) return null;
 
     const result = await mlClient.parseResume({
         buffer,
         mimeType,
         originalFilename,
-        enableOcr
+        enableOcr,
+        meta: {
+            feature: meta.feature || "resume_parsing",
+            userId: meta.userId || null,
+            organizationId: meta.organizationId || null
+        }
     });
 
     if (!result.ok || !result.data || !result.data.extracted_data) {
@@ -881,7 +889,7 @@ async function tryParseWithMlService(buffer, { mimeType, originalFilename, enabl
 
 async function parseResumeBuffer(
     buffer,
-    { mimeType, originalFilename = "resume", forceOcr = false } = {}
+    { mimeType, originalFilename = "resume", forceOcr = false, meta = {} } = {}
 ) {
     if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
         throw AppError.badRequest("Resume file content is empty", undefined, "RESUME_EMPTY");
@@ -893,7 +901,8 @@ async function parseResumeBuffer(
     const mlResult = await tryParseWithMlService(buffer, {
         mimeType,
         originalFilename,
-        enableOcr: Boolean(forceOcr)
+        enableOcr: Boolean(forceOcr),
+        meta
     });
     if (mlResult && mlResult.extractedData.wordCount > 0) {
         const status =

@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 
 const ORGANIZATION_STATUSES = ["active", "suspended", "inactive"];
-const ORGANIZATION_VERIFICATION_STATUSES = ["unverified", "pending", "verified"];
+const ORGANIZATION_VERIFICATION_STATUSES = ["unverified", "pending", "verified", "rejected"];
 
 const organizationSchema = new mongoose.Schema(
     {

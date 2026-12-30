@@ -29,10 +29,47 @@ const invoiceSchema = new mongoose.Schema(
             enum: ["candidate", "organization"],
             default: "candidate"
         },
+        // Explicitly distinguish payment receipts from statutory GST/tax invoices.
+        documentType: {
+            type: String,
+            enum: ["payment_receipt", "tax_invoice"],
+            default: "payment_receipt"
+        },
+        customerName: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+        customerEmail: {
+            type: String,
+            trim: true,
+            default: ""
+        },
         planId: {
             type: String,
             required: true,
             trim: true
+        },
+        planName: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+        paymentOrderId: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+        paymentReference: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+        notes: {
+            type: String,
+            trim: true,
+            maxlength: 300,
+            default: ""
         },
         originalAmountPaise: {
             type: Number,

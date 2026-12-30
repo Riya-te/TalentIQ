@@ -1,4 +1,5 @@
 const logger = require("../config/logger");
+const { trackUsageEvent } = require("./usageTracking.service");
 
 const DEFAULT_PARSE_TIMEOUT_MS = 12000;
 const DEFAULT_MATCH_TIMEOUT_MS = 5000;
@@ -85,14 +86,41 @@ function recordFailure(reason) {
  * Never retries expensive ML operations automatically, never exposes API keys,
  * and returns a structured result object { ok, status, data, reason }.
  */
-async function postInternal(endpoint, body, timeoutMs) {
+async function postInternal(endpoint, body, timeoutMs, tracking = null) {
     const { baseUrl, apiKey } = getConfig();
+    const startedAt = Date.now();
+
+    const emitMlUsage = ({ status, errorCode = "", httpStatus = null, extraMeta = {} }) => {
+        if (!tracking) return;
+        void trackUsageEvent({
+            service: "ml_service",
+            provider: "fastapi_ml",
+            model: tracking.model || "",
+            feature: tracking.feature || "ml_processing",
+            operation: tracking.operation || "ml_request",
+            userId: tracking.userId || null,
+            organizationId: tracking.organizationId || null,
+            units: 1,
+            unitType: "request",
+            durationMs: Math.max(0, Date.now() - startedAt),
+            status,
+            errorCode,
+            idempotencyKey: tracking.idempotencyKey || undefined,
+            metadata: {
+                ...(httpStatus != null ? { httpStatus } : {}),
+                ...(tracking.metadata || {}),
+                ...extraMeta
+            }
+        });
+    };
 
     if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) {
+        emitMlUsage({ status: "fallback", errorCode: "not_configured" });
         return { ok: false, status: null, data: null, reason: "not_configured" };
     }
 
     if (!canAttemptRequest()) {
+        emitMlUsage({ status: "fallback", errorCode: "circuit_open" });
         return { ok: false, status: null, data: null, reason: "circuit_open" };
     }
 
@@ -131,26 +159,43 @@ async function postInternal(endpoint, body, timeoutMs) {
                 status: response.status,
                 reason
             });
+            emitMlUsage({ status: "error", errorCode: reason, httpStatus: response.status });
             return { ok: false, status: response.status, data: null, reason };
         }
 
         const data = await response.json();
         recordSuccess();
+        const extraMeta =
+            typeof tracking?.extractMeta === "function" ? tracking.extractMeta(data) : {};
+        emitMlUsage({ status: "success", httpStatus: response.status, extraMeta });
         return { ok: true, status: response.status, data, reason: "ok" };
     } catch (err) {
         const reason = err && err.name === "AbortError" ? "timeout" : "unreachable";
         recordFailure(reason);
         logger.warn("Internal ML service request failed", { endpoint, reason });
+        emitMlUsage({ status: "error", errorCode: reason });
         return { ok: false, status: null, data: null, reason };
     } finally {
         clearTimeout(timeout);
     }
 }
 
-async function parseResume({ buffer, mimeType, originalFilename = "resume", enableOcr = false }) {
+async function parseResume({
+    buffer,
+    mimeType,
+    originalFilename = "resume",
+    enableOcr = false,
+    meta = {}
+}) {
     if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
         return { ok: false, status: null, data: null, reason: "empty_buffer" };
     }
+
+    const mimeCategory = String(mimeType || "").includes("pdf")
+        ? "pdf"
+        : String(mimeType || "").includes("wordprocessingml")
+            ? "docx"
+            : "other";
 
     const { parseTimeoutMs } = getConfig();
     return postInternal(
@@ -161,7 +206,25 @@ async function parseResume({ buffer, mimeType, originalFilename = "resume", enab
             content_base64: buffer.toString("base64"),
             enable_ocr: Boolean(enableOcr)
         },
-        parseTimeoutMs
+        parseTimeoutMs,
+        {
+            operation: "resume_parse",
+            feature: meta.feature || "resume_parsing",
+            model: enableOcr ? "resume_parser_ocr" : "resume_parser",
+            userId: meta.userId || null,
+            organizationId: meta.organizationId || null,
+            idempotencyKey: meta.idempotencyKey || undefined,
+            metadata: { mimeCategory, enableOcr: Boolean(enableOcr) },
+            extractMeta: (data) => ({
+                ocrAttempted: Boolean(data?.ocr_attempted),
+                skillsCount: Array.isArray(data?.extracted_data?.skills)
+                    ? data.extracted_data.skills.length
+                    : 0,
+                wordCount: typeof data?.extracted_data?.word_count === "number"
+                    ? data.extracted_data.word_count
+                    : 0
+            })
+        }
     );
 }
 
@@ -169,7 +232,8 @@ async function matchResumeToJob({
     resumeText,
     jobText,
     requiredSkills = [],
-    preferredSkills = []
+    preferredSkills = [],
+    meta = {}
 }) {
     const { matchTimeoutMs } = getConfig();
     return postInternal(
@@ -180,7 +244,19 @@ async function matchResumeToJob({
             required_skills: requiredSkills,
             preferred_skills: preferredSkills
         },
-        matchTimeoutMs
+        matchTimeoutMs,
+        {
+            operation: "job_match",
+            feature: meta.feature || "candidate_matching",
+            model: "tfidf_cosine",
+            userId: meta.userId || null,
+            organizationId: meta.organizationId || null,
+            idempotencyKey: meta.idempotencyKey || undefined,
+            metadata: {
+                requiredSkillsCount: Array.isArray(requiredSkills) ? requiredSkills.length : 0,
+                preferredSkillsCount: Array.isArray(preferredSkills) ? preferredSkills.length : 0
+            }
+        }
     );
 }
 

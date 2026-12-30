@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -15,14 +17,17 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  Activity,
   AlertTriangle,
   Briefcase,
   Building2,
   CreditCard,
   IndianRupee,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   TrendingUp,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { superAdminService } from '../../services/superAdmin.service';
@@ -36,7 +41,7 @@ import { PageBanner } from '../../components/ui/MotionPrimitives';
 const formatInr = (val) =>
   `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const PIE_COLORS = ['#3563F6', '#7C3AED', '#10B981', '#F59E0B'];
+const PIE_COLORS = ['#3563F6', '#7C3AED', '#10B981', '#F59E0B', '#EF4444'];
 
 export function SuperAdminDashboard() {
   const [data, setData] = useState(null);
@@ -71,48 +76,52 @@ export function SuperAdminDashboard() {
 
   const fin = data?.financial || {};
   const plat = data?.platform || {};
+  const conv = data?.conversion || {};
+  const roles = plat.roleCounts || {};
   const trend = data?.monthlyTrend || [];
-  const expenseByCategory = data?.expenseByCategory || [];
+  const growthTrend = data?.growthTrend || [];
+  const orgVerificationStats = (data?.orgVerificationStats || []).filter((s) => s.count > 0);
 
   const subDistribution = [
     { name: 'Active Candidate Subs', value: fin.activeCandidateSubscriptions || 0 },
     { name: 'Active Org Subs', value: fin.activeOrganizationSubscriptions || 0 },
   ].filter((item) => item.value > 0);
 
-  const revenueComparison = [
-    {
-      segment: 'Candidate',
-      VerifiedLive: fin.revenueSplit?.candidateLiveInr || 0,
-      TestSimulated: fin.revenueSplit?.candidateTestInr || 0,
-    },
-    {
-      segment: 'Organization',
-      VerifiedLive: fin.revenueSplit?.organizationLiveInr || 0,
-      TestSimulated: fin.revenueSplit?.organizationTestInr || 0,
-    },
-  ];
-
-  const kpiCards = [
+  const finCards = [
     {
       label: 'Verified Live Revenue',
       value: formatInr(fin.verifiedLiveRevenueInr),
-      sub: 'Actual settled revenue (excludes test mode)',
+      sub: 'Excludes TEST MODE transactions',
       icon: IndianRupee,
-      tone: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+      tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
     },
     {
       label: 'TEST / Simulated Value',
       value: formatInr(fin.testModeTransactionValueInr),
-      sub: 'Razorpay Test Mode only — not real income',
+      sub: 'Razorpay Test Mode only',
       icon: AlertTriangle,
       tone: 'text-amber-700 bg-amber-50 border-amber-200',
     },
     {
-      label: 'Estimated Expenses',
-      value: formatInr(fin.estimatedExpensesInr),
-      sub: `Est. operating result: ${formatInr(fin.estimatedOperatingResultInr)}`,
+      label: 'Refunds (Live / Test)',
+      value: formatInr(fin.verifiedLiveRefundsInr),
+      sub: `Test refunds: ${formatInr(fin.testModeRefundsInr)}`,
+      icon: RotateCcw,
+      tone: 'text-slate-700 bg-slate-100 border-slate-200',
+    },
+    {
+      label: 'Actual Expenses',
+      value: formatInr(fin.actualExpensesInr),
+      sub: `Estimated: ${formatInr(fin.estimatedOnlyExpensesInr)}`,
       icon: TrendingUp,
       tone: 'text-rose-600 bg-rose-50 border-rose-200',
+    },
+    {
+      label: 'MRR (Live Recurring)',
+      value: formatInr(fin.monthlyRecurringRevenueInr),
+      sub: 'Live recurring billing disabled',
+      icon: Activity,
+      tone: 'text-indigo-700 bg-indigo-50 border-indigo-200',
     },
     {
       label: 'Active Subscriptions',
@@ -123,20 +132,22 @@ export function SuperAdminDashboard() {
     },
   ];
 
-  const platformKpis = [
-    { label: 'Total Users', value: plat.totalUsers ?? 0, sub: `${plat.activeCandidates ?? 0} active candidates`, icon: Users },
-    { label: 'Organizations', value: plat.totalOrganizations ?? 0, sub: `${plat.verifiedOrganizations ?? 0} verified`, icon: Building2 },
-    { label: 'Jobs Published', value: plat.jobsPublished ?? 0, sub: `${plat.jobsTotal ?? 0} total jobs`, icon: Briefcase },
-    { label: 'Applications', value: plat.applicationsTotal ?? 0, sub: `${plat.freeToPremiumConversion ?? 0}% free-to-premium`, icon: ShieldCheck },
+  const growthCards = [
+    { label: 'Candidates', value: roles.candidate ?? 0, sub: `${plat.activeCandidates ?? 0} active eligible`, icon: Users },
+    { label: 'Recruiters', value: roles.recruiter ?? 0, sub: `${roles.admin ?? 0} org admins`, icon: ShieldCheck },
+    { label: 'Organizations', value: plat.totalOrganizations ?? 0, sub: `${plat.activeOrganizations ?? 0} active · ${plat.verifiedOrganizations ?? 0} verified`, icon: Building2 },
+    { label: 'Jobs Published', value: plat.jobsPublished ?? 0, sub: `${plat.jobsTotal ?? 0} total · ${plat.applicationsTotal ?? 0} apps`, icon: Briefcase },
+    { label: 'Monthly Active Users', value: plat.monthlyActiveUsers ?? 0, sub: 'Signed in last 30 days', icon: Activity },
+    { label: 'New Registrations', value: plat.newRegistrations30d ?? 0, sub: 'Created in last 30 days', icon: UserPlus },
   ];
 
   return (
     <div className="space-y-6">
       <PageBanner
-        eyebrow="Platform Owner Console"
+        eyebrow="Platform Owner Control Center"
         title="TalentIQ Super Admin Overview"
-        description="Real-time MongoDB-backed platform analytics, financial visibility, and strict separation between verified live revenue and Razorpay Test Mode transactions."
-        action={
+        description="Live MongoDB-backed financial, growth, and conversion analytics with strict separation between verified live revenue and Razorpay Test Mode transactions."
+        actions={
           <Button
             variant="secondary"
             size="sm"
@@ -156,75 +167,101 @@ export function SuperAdminDashboard() {
         </div>
       </PageBanner>
 
-      {/* Honest test-mode separation notice */}
       <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <span>
-          <strong>Test Mode Accounting Notice:</strong> {data?.environmentNotice} MRR is currently{' '}
-          <strong>{formatInr(fin.monthlyRecurringRevenueInr)}</strong> because live recurring billing
-          is not enabled.
+          <strong>Test Mode Accounting Notice:</strong> {data?.environmentNotice} Estimated operating
+          result (live revenue minus live refunds minus recorded expenses):{' '}
+          <strong>{formatInr(fin.estimatedOperatingResultInr)}</strong>.
         </span>
       </div>
 
-      {/* Financial KPI Row */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpiCards.map((item) => {
+      {/* Financial KPIs */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {finCards.map((item) => {
           const Icon = item.icon;
           return (
-            <Card key={item.label} className="overflow-hidden">
-              <CardBody className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    {item.label}
-                  </p>
-                  <p className="mt-2 truncate text-2xl font-bold tracking-tight text-[#0B1020] tabular-nums">
-                    {item.value}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-500">{item.sub}</p>
+            <Card key={item.label}>
+              <CardBody className="p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{item.label}</p>
+                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${item.tone}`}>
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
                 </div>
-                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${item.tone}`}>
-                  <Icon className="h-5 w-5" />
-                </span>
+                <p className="mt-2 truncate text-xl font-bold text-[#0B1020] tabular-nums">{item.value}</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">{item.sub}</p>
               </CardBody>
             </Card>
           );
         })}
       </div>
 
-      {/* Platform KPI Row */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {platformKpis.map((item) => {
+      {/* Platform Growth KPIs */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {growthCards.map((item) => {
           const Icon = item.icon;
           return (
             <Card key={item.label}>
-              <CardBody className="flex items-center gap-3.5">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[#14234A]">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <div>
-                  <p className="text-xs font-medium text-slate-500">{item.label}</p>
-                  <p className="text-xl font-bold text-[#0B1020] tabular-nums">{item.value}</p>
-                  <p className="text-[11px] text-slate-500">{item.sub}</p>
+              <CardBody className="p-4">
+                <div className="flex items-center justify-between text-slate-500">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider">{item.label}</p>
+                  <Icon className="h-4 w-4 text-[#14234A]" />
                 </div>
+                <p className="mt-2 text-2xl font-bold text-[#0B1020] tabular-nums">{item.value}</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">{item.sub}</p>
               </CardBody>
             </Card>
           );
         })}
       </div>
+
+      {/* Accurate Conversion Analytics */}
+      <Card>
+        <CardHeader
+          title="Subscription Conversion Analytics"
+          description="Candidate conversion rate = Premium candidates ÷ Eligible (active) registered candidates × 100. Unrelated application counts are excluded."
+        />
+        <CardBody>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Free Candidates</p>
+              <p className="mt-1 text-xl font-bold text-[#0B1020] tabular-nums">{conv.freeCandidates ?? 0}</p>
+            </div>
+            <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">Premium Candidates</p>
+              <p className="mt-1 text-xl font-bold text-blue-950 tabular-nums">{conv.premiumCandidates ?? 0}</p>
+            </div>
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-700">Conversion Rate</p>
+              <p className="mt-1 text-xl font-bold text-indigo-950 tabular-nums">{conv.candidateConversionRate ?? 0}%</p>
+              <p className="text-[11px] text-indigo-700">
+                {conv.premiumCandidates ?? 0} / {conv.eligibleCandidates ?? 0} eligible
+              </p>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Renewals</p>
+              <p className="mt-1 text-xl font-bold text-emerald-950 tabular-nums">{conv.candidateRenewals ?? 0}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Cancellations / Refunds</p>
+              <p className="mt-1 text-xl font-bold text-[#0B1020] tabular-nums">{conv.subscriptionCancellations ?? 0}</p>
+              <p className="text-[11px] text-slate-500">Org billing: not enforced</p>
+            </div>
+          </div>
+        </CardBody>
+      </Card>
 
       {/* Charts Row 1 */}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader
             title="Live Revenue vs. Expenses vs. Test Value"
-            description="Monthly trend from recorded MongoDB payments and admin-entered expenses (INR)."
+            description="Monthly trend from recorded MongoDB payments and expenses (INR)."
           />
           <CardBody className="h-72">
             {trend.length === 0 ? (
-              <EmptyState
-                title="No monthly financial records yet"
-                description="Charts populate automatically as payments or expenses are recorded."
-              />
+              <EmptyState title="No monthly financial records yet" description="Charts populate as payments or expenses are recorded." />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trend}>
@@ -232,10 +269,10 @@ export function SuperAdminDashboard() {
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 11 }} />
                   <Tooltip formatter={(v) => formatInr(v)} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Line type="monotone" dataKey="liveRevenueInr" name="Verified Live Revenue" stroke="#10B981" strokeWidth={2.5} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="expensesInr" name="Recorded Expenses" stroke="#EF4444" strokeWidth={2} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="testValueInr" name="TEST Mode Value" stroke="#F59E0B" strokeWidth={2} strokeDasharray="5 5" dot={{ r: 3 }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Line type="monotone" dataKey="liveRevenueInr" name="Verified Live Revenue" stroke="#10B981" strokeWidth={2.5} />
+                  <Line type="monotone" dataKey="expensesInr" name="Recorded Expenses" stroke="#EF4444" strokeWidth={2} />
+                  <Line type="monotone" dataKey="testValueInr" name="TEST Mode Value" stroke="#F59E0B" strokeWidth={2} strokeDasharray="5 5" />
                 </LineChart>
               </ResponsiveContainer>
             )}
@@ -244,21 +281,23 @@ export function SuperAdminDashboard() {
 
         <Card>
           <CardHeader
-            title="Candidate vs. Organization Value"
-            description="Clearly separates verified live revenue from simulated Test Mode payments."
+            title="User Growth Over Time"
+            description="Monthly new registrations across all platform roles."
           />
           <CardBody className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={revenueComparison}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="segment" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(v) => formatInr(v)} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="VerifiedLive" name="Verified Live (INR)" fill="#10B981" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="TestSimulated" name="TEST / Simulated (INR)" fill="#F59E0B" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {growthTrend.length === 0 ? (
+              <EmptyState title="No registration trend yet" description="New sign-ups populate this chart automatically." />
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={growthTrend}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Area type="monotone" dataKey="users" name="New Users" stroke="#3563F6" fill="#3563F6" fillOpacity={0.18} />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </CardBody>
         </Card>
       </div>
@@ -267,34 +306,73 @@ export function SuperAdminDashboard() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader
+            title="Candidate vs. Recruiter Growth"
+            description="Monthly sign-up comparison (recruiters include org admins)."
+          />
+          <CardBody className="h-64">
+            {growthTrend.length === 0 ? (
+              <EmptyState title="No role growth records yet" description="Sign-up counts appear by month." />
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={growthTrend}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="candidates" name="Candidates" fill="#3563F6" radius={[5, 5, 0, 0]} />
+                  <Bar dataKey="recruiters" name="Recruiters / Admins" fill="#7C3AED" radius={[5, 5, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Monthly Jobs & Applications"
+            description="Published job postings and candidate applications over time."
+          />
+          <CardBody className="h-64">
+            {growthTrend.length === 0 ? (
+              <EmptyState title="No job or application trends yet" description="Activity populates automatically." />
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={growthTrend}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Line type="monotone" dataKey="jobs" name="Jobs Created" stroke="#3563F6" strokeWidth={2} />
+                  <Line type="monotone" dataKey="applications" name="Applications" stroke="#10B981" strokeWidth={2} />
+                </LineChart>
+              </ResponsiveContainer>
+            )}
+          </CardBody>
+        </Card>
+      </div>
+
+      {/* Charts Row 3 */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader
             title="Active Subscription Distribution"
             description="Current active candidate vs. organization subscriptions."
           />
           <CardBody className="h-64">
             {subDistribution.length === 0 ? (
-              <EmptyState
-                title="No active subscriptions"
-                description="Verified active subscriptions will appear here."
-              />
+              <EmptyState title="No active subscriptions" description="Verified active subscriptions will appear here." />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie
-                    data={subDistribution}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={52}
-                    outerRadius={84}
-                    paddingAngle={4}
-                  >
+                  <Pie data={subDistribution} dataKey="value" nameKey="name" innerRadius={50} outerRadius={84} paddingAngle={3}>
                     {subDistribution.map((entry, idx) => (
                       <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                     ))}
                   </Pie>
                   <Tooltip />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
                 </PieChart>
               </ResponsiveContainer>
             )}
@@ -303,23 +381,20 @@ export function SuperAdminDashboard() {
 
         <Card>
           <CardHeader
-            title="Expense Breakdown by Category"
-            description="Admin-recorded hosting, database, AI API, storage, and fee expenses."
+            title="Organization Verification Status"
+            description="Distribution of verified, pending, unverified, and rejected organizations."
           />
           <CardBody className="h-64">
-            {expenseByCategory.length === 0 ? (
-              <EmptyState
-                title="No expenses recorded"
-                description="Add infrastructure or API expenses from the AI & Infra Costs page."
-              />
+            {orgVerificationStats.length === 0 ? (
+              <EmptyState title="No organizations registered" description="Organization verification statistics appear here." />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={expenseByCategory}>
+                <BarChart data={orgVerificationStats}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="category" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(v) => formatInr(v)} />
-                  <Bar dataKey="amountInr" name="Expense (INR)" fill="#3563F6" radius={[6, 6, 0, 0]} />
+                  <XAxis dataKey="status" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" name="Organizations" fill="#10B981" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}

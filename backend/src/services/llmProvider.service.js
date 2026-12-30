@@ -1,5 +1,6 @@
 const AppError = require("../utils/AppError");
 const logger = require("../config/logger");
+const { trackUsageEvent, extractGeminiUsageMetadata } = require("./usageTracking.service");
 
 const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const DEFAULT_TIMEOUT_MS = 45000;
@@ -87,9 +88,39 @@ function isConfigured() {
  * Passes the API key via the x-goog-api-key header (never in query string or responses).
  * Does NOT silently substitute another model if the configured model is missing or unavailable.
  */
-async function callGeminiGenerateContent({ systemInstruction, messages, config, signal }) {
+async function callGeminiGenerateContent({ systemInstruction, messages, config, signal, meta = {} }) {
     const { apiKey, model, baseUrl, timeoutMs } = config;
     const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
+    const startedAt = Date.now();
+    const feature = meta.feature || "ai_companion";
+    const operation = meta.operation || "generate_content";
+    let attemptsMade = 0;
+
+    const recordGeminiUsage = ({ status, errorCode = "", usage = null }) => {
+        // Record exactly one UsageEvent per logical Gemini call (never once per retry).
+        void trackUsageEvent({
+            service: "gemini_api",
+            provider: "gemini",
+            model,
+            feature,
+            operation,
+            userId: meta.userId || null,
+            organizationId: meta.organizationId || null,
+            units: 1,
+            unitType: "request",
+            inputTokens: usage ? usage.inputTokens : null,
+            outputTokens: usage ? usage.outputTokens : null,
+            totalTokens: usage ? usage.totalTokens : null,
+            durationMs: Math.max(0, Date.now() - startedAt),
+            status,
+            errorCode,
+            idempotencyKey: meta.idempotencyKey || undefined,
+            metadata: {
+                attemptsMade,
+                ...(usage && usage.thoughtsTokens != null ? { thoughtsTokens: usage.thoughtsTokens } : {})
+            }
+        });
+    };
 
     // Gemini expects roles "user" and "model"
     const contents = messages
@@ -122,17 +153,21 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
 
     for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt += 1) {
         if (signal && signal.aborted) {
+            recordGeminiUsage({ status: "error", errorCode: "CLIENT_CANCELLED" });
             throw createClientCancelledError();
         }
 
         const remainingMs = overallDeadline - Date.now();
         if (remainingMs <= 500) {
+            recordGeminiUsage({ status: "error", errorCode: "LLM_TIMEOUT" });
             throw new AppError(
                 "The AI assistant took too long to respond. The configured AI model may be slow or busy right now — please try again.",
                 504,
                 "LLM_TIMEOUT"
             );
         }
+
+        attemptsMade = attempt + 1;
 
         const controller = new AbortController();
         let timedOut = false;
@@ -249,6 +284,7 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
             }
 
             const data = await response.json();
+            const usage = extractGeminiUsageMetadata(data);
             const candidate = Array.isArray(data?.candidates) ? data.candidates[0] : null;
             const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
 
@@ -262,6 +298,7 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
             if (!replyText) {
                 const blockReason = data?.promptFeedback?.blockReason || candidate?.finishReason || "empty";
                 logger.warn("Gemini API returned empty content", { model, reason: blockReason });
+                recordGeminiUsage({ status: "error", errorCode: "LLM_EMPTY_RESPONSE", usage });
                 const emptyMsg =
                     blockReason === "MAX_TOKENS"
                         ? "The configured AI model used its output token budget before returning a reply. Try a shorter prompt or configure a faster model on the server."
@@ -269,20 +306,30 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
                 throw new AppError(emptyMsg, 502, "LLM_EMPTY_RESPONSE");
             }
 
+            recordGeminiUsage({ status: "success", usage });
+
             return {
                 text: replyText.slice(0, 12000),
                 provider: "gemini",
-                model
+                model,
+                usage
             };
         } catch (err) {
-            if (err instanceof AppError) throw err;
+            if (err instanceof AppError) {
+                if (err.code !== "LLM_EMPTY_RESPONSE") {
+                    recordGeminiUsage({ status: "error", errorCode: err.code || "LLM_PROVIDER_ERROR" });
+                }
+                throw err;
+            }
 
             if (signal && signal.aborted && !timedOut) {
+                recordGeminiUsage({ status: "error", errorCode: "CLIENT_CANCELLED" });
                 throw createClientCancelledError();
             }
 
             if (err && err.name === "AbortError") {
                 logger.warn("Gemini API request timed out", { model, timeoutMs, attempt: attempt + 1 });
+                recordGeminiUsage({ status: "error", errorCode: "LLM_TIMEOUT" });
                 throw new AppError(
                     "The AI assistant took too long to respond. The configured AI model may be slow or busy right now — please try again.",
                     504,
@@ -294,6 +341,7 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
                 model,
                 reason: scrubSecret(err?.message || "network_error", apiKey).slice(0, 120)
             });
+            recordGeminiUsage({ status: "error", errorCode: "LLM_UNAVAILABLE" });
             throw new AppError(
                 "Unable to reach the AI provider right now. Please try again shortly.",
                 502,
@@ -310,7 +358,7 @@ async function callGeminiGenerateContent({ systemInstruction, messages, config, 
  * Provider-agnostic entry point so additional LLM providers can be added later
  * without changing controllers, routes, or chat persistence logic.
  */
-async function generateReply({ systemInstruction, messages, signal }) {
+async function generateReply({ systemInstruction, messages, signal, meta = {} }) {
     const config = getLlmConfig();
 
     if (!config.provider) {
@@ -341,7 +389,7 @@ async function generateReply({ systemInstruction, messages, signal }) {
         );
     }
 
-    return callGeminiGenerateContent({ systemInstruction, messages, config, signal });
+    return callGeminiGenerateContent({ systemInstruction, messages, config, signal, meta });
 }
 
 module.exports = {

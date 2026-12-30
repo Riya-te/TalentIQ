@@ -12,6 +12,7 @@ const {
     signRefreshToken,
     verifyRefreshToken
 } = require("../utils/tokens");
+const { recordAuditLog, maskEmail } = require("./auditLog.service");
 
 function getSaltRounds() {
     // Keep production/development strong while keeping unit tests fast
@@ -268,10 +269,34 @@ async function login({ email, password }) {
     const isPasswordValid = await bcrypt.compare(password, hashToCompare);
 
     if (!user || !isPasswordValid) {
+        void recordAuditLog({
+            actor: user || null,
+            actorRole: user?.role || "anonymous",
+            action: "auth.login_failed",
+            category: "auth",
+            targetType: "User",
+            targetId: user ? user._id : "",
+            severity: "warning",
+            result: "failure",
+            summary: "Failed login attempt",
+            metadata: { maskedEmail: maskEmail(email) }
+        });
         throw AppError.unauthorized("Invalid email or password", "INVALID_CREDENTIALS");
     }
 
     if (user.status !== "active") {
+        void recordAuditLog({
+            actor: user,
+            action: "auth.login_blocked_inactive",
+            category: "security",
+            targetType: "User",
+            targetId: user._id,
+            organizationId: user.organizationId || null,
+            severity: "warning",
+            result: "failure",
+            summary: `Blocked login for ${user.status} account`,
+            metadata: { accountStatus: user.status }
+        });
         throw AppError.forbidden("Account is not active", "ACCOUNT_INACTIVE");
     }
 
@@ -281,6 +306,18 @@ async function login({ email, password }) {
     await user.save();
 
     const { accessToken, refresh } = await issueSessionTokens(user);
+
+    void recordAuditLog({
+        actor: user,
+        action: "auth.login_succeeded",
+        category: "auth",
+        targetType: "User",
+        targetId: user._id,
+        organizationId: user.organizationId || null,
+        severity: "info",
+        result: "success",
+        summary: `Successful login for ${user.role} account`
+    });
 
     return {
         user: sanitizeUser(user),
@@ -438,6 +475,18 @@ async function changePassword(user, { currentPassword, newPassword }) {
     userWithPassword.passwordHash = await bcrypt.hash(newPassword, getSaltRounds());
     userWithPassword.tokenVersion = (userWithPassword.tokenVersion || 0) + 1;
     await userWithPassword.save();
+
+    void recordAuditLog({
+        actor: userWithPassword,
+        action: "auth.password_changed",
+        category: "auth",
+        targetType: "User",
+        targetId: userWithPassword._id,
+        organizationId: userWithPassword.organizationId || null,
+        severity: "info",
+        result: "success",
+        summary: "User changed password and revoked prior sessions"
+    });
 
     // Revoke all previously issued refresh tokens
     await RefreshToken.updateMany(

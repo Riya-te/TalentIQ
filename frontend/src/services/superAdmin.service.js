@@ -1,14 +1,40 @@
 import api from './api';
 
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const superAdminService = {
   async getOverview() {
     const { data } = await api.get('/super-admin/overview');
     return data.data;
   },
 
+  async getFinancialReport() {
+    const { data } = await api.get('/super-admin/reports/financial');
+    return data.data;
+  },
+
   async listPayments(params = {}) {
     const { data } = await api.get('/super-admin/payments', { params });
     return { items: data.data || [], meta: data.meta || {} };
+  },
+
+  async getPaymentDetail(paymentId) {
+    const { data } = await api.get(`/super-admin/payments/${paymentId}`);
+    return data.data;
+  },
+
+  async exportPaymentsCsv(params = {}) {
+    const res = await api.get('/super-admin/payments/export', { params, responseType: 'blob' });
+    triggerBlobDownload(res.data, 'talentiq-payments-report.csv');
   },
 
   async listRefunds(params = {}) {
@@ -26,14 +52,29 @@ export const superAdminService = {
     return { items: data.data || [], meta: data.meta || {} };
   },
 
-  async getSubscriptions() {
-    const { data } = await api.get('/super-admin/subscriptions');
+  async generateInvoice(paymentId) {
+    const { data } = await api.post('/super-admin/invoices/generate', { paymentId });
+    return data.data;
+  },
+
+  async downloadInvoice(invoiceId, filename = 'talentiq-receipt.html') {
+    const res = await api.get(`/super-admin/invoices/${invoiceId}/download`, { responseType: 'blob' });
+    triggerBlobDownload(res.data, filename);
+  },
+
+  async getSubscriptions(params = {}) {
+    const { data } = await api.get('/super-admin/subscriptions', { params });
     return data.data;
   },
 
   async listUsers(params = {}) {
     const { data } = await api.get('/super-admin/users', { params });
     return { items: data.data || [], meta: data.meta || {} };
+  },
+
+  async getUserDetail(userId) {
+    const { data } = await api.get(`/super-admin/users/${userId}`);
+    return data.data;
   },
 
   async updateUserStatus(userId, payload) {
@@ -44,6 +85,11 @@ export const superAdminService = {
   async listOrganizations(params = {}) {
     const { data } = await api.get('/super-admin/organizations', { params });
     return { items: data.data || [], meta: data.meta || {} };
+  },
+
+  async getOrganizationDetail(orgId) {
+    const { data } = await api.get(`/super-admin/organizations/${orgId}`);
+    return data.data;
   },
 
   async updateOrganizationVerification(orgId, payload) {
@@ -71,9 +117,14 @@ export const superAdminService = {
     return data.data;
   },
 
-  async getUsage() {
-    const { data } = await api.get('/super-admin/usage');
+  async getUsage(params = {}) {
+    const { data } = await api.get('/super-admin/usage', { params });
     return data.data;
+  },
+
+  async listUsageEvents(params = {}) {
+    const { data } = await api.get('/super-admin/usage/events', { params });
+    return { items: data.data || [], meta: data.meta || {} };
   },
 
   async getAssessments() {
@@ -84,5 +135,20 @@ export const superAdminService = {
   async listAuditLogs(params = {}) {
     const { data } = await api.get('/super-admin/audit-logs', { params });
     return { items: data.data || [], meta: data.meta || {} };
+  },
+
+  async exportAuditLogsCsv(params = {}) {
+    const res = await api.get('/super-admin/audit-logs/export', { params, responseType: 'blob' });
+    triggerBlobDownload(res.data, 'talentiq-audit-logs.csv');
+  },
+
+  async getSettings() {
+    const { data } = await api.get('/super-admin/settings');
+    return data.data;
+  },
+
+  async updateSettings(payload) {
+    const { data } = await api.patch('/super-admin/settings', payload);
+    return data.data;
   },
 };
